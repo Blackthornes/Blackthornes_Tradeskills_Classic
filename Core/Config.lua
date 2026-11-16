@@ -149,6 +149,10 @@ local DEFAULTS = {
         -- already saved is kept.
         allowPostingAtALoss = true,
 
+        -- "Post at Minimum Profit:" (the owner, 2026-11-16): when others sell
+        -- a craft for less, list it at the least that still makes
+        -- minProfit (Profit:MinimumProfitPrice). Off unless ticked.
+        postAtMinProfit = false,
         -- Refuse a listing that, after the auction house's cut, brings in
         -- less than what the last craft of it cost (asked 2026-10-05). Off
         -- by default. See Logic/CraftedCost.lua.
