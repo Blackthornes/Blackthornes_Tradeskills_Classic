@@ -1560,6 +1560,12 @@ local function Build(outer)
 
     widgets.boughtTooltips = ShiftDropdown(boughtTipRow, "bought", "tooltipBoughtFor")
 
+    -- Asked 2026-11-17: which professions use a material.
+    local usedInTipRow = CreateRow(pages.tooltips, 1, L["Used In Recipes:"],
+        L["Shows which professions use a material and how many of your recipes need it. Hold Shift for the recipe names."])
+
+    widgets.usedInTooltips = ShiftDropdown(usedInTipRow, "usedin", "tooltipUsedIn")
+
     CreateSection(pages.look, 1, L["SHOWN IN THE GAME"])
     -- Its own row (a player's report, 2026-10-09): beside the tick box it
     -- started 340 pixels in and ran past the column into the next one.
@@ -2913,6 +2919,7 @@ local function Refresh()
     ShowShiftMode(widgets.disenchantTooltips)
     if widgets.crateTooltips then ShowShiftMode(widgets.crateTooltips) end
     ShowShiftMode(widgets.boughtTooltips)
+    ShowShiftMode(widgets.usedInTooltips)
     widgets.openWithShops:SetChecked(Config:Get("openWithShops") == true)
     widgets.openAtAuction:SetChecked(Config:Get("openAtAuction") ~= false)
     widgets.openAtProfessions:SetChecked(Config:Get("openAtProfessions") ~= false)
