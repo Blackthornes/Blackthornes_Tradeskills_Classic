@@ -1641,6 +1641,15 @@ local function Build(outer)
     roadOpen:SetPoint("TOPLEFT", CONTROL_X, -2)
     FitButton(roadOpen)
 
+    -- The "made 1 of X, 4 left" lines while crafting from the queue (a
+    -- player asked, the owner said build it, 2026-11-17).
+    local craftChatRow = CreateRow(pages.look, 1, L["Craft Messages:"],
+        L["Says in chat each time you make something from your queue."])
+    widgets.craftChat = Widgets.CreateCheckbox(craftChatRow, L["On"], function(checked)
+        Config:Set("craftChat", checked)
+    end, true)
+    widgets.craftChat:SetPoint("TOPLEFT", CONTROL_X, -2)
+
     -- What comes up by itself (a player's request, 2026-11-05): ticked
     -- unless unticked, so nothing changed for anyone.
     CreateSection(pages.auction, 1, L["OPEN BY ITSELF"])
@@ -3012,6 +3021,7 @@ local function Refresh()
     widgets.guildStatus:SetText(ns.GuildPrices and ns.GuildPrices:Status() or "")
     widgets.realmPrices:SetChecked(Config:Get("realmPrices") == true)
     if widgets.disenchantChat then widgets.disenchantChat:SetChecked(Config:Get("disenchantChat") ~= false) end
+    if widgets.craftChat then widgets.craftChat:SetChecked(Config:Get("craftChat") ~= false) end
     widgets.realmStatus:SetText(ns.RealmPrices and ns.RealmPrices:Describe() or "")
     widgets.tsmPrices:SetChecked(Config:Get("tsmPrices") ~= false)
     widgets.tsmStatus:SetText(ns.TSMPrices and ns.TSMPrices:Describe() or "")
