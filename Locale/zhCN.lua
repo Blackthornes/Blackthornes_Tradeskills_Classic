@@ -3679,3 +3679,15 @@ L["You have %d. %s in Settings keeps %d. Empty uses that again."] = "你有 %d �
 L["You have %d. The usual amount is %d. Empty uses that again."] = "你有 %d 个。平常的数量是 %d。留空就再用这个数。"
 L["Use Usual"] = "用平常的"
 L["Keep in Stock"] = "保持库存"
+
+-- Learn next's Have Skill and Learn From (2026-11-17)
+L["Have Skill"] = "技能够了"
+L["Only shows recipes your skill is high enough to learn now."] = "只显示你现在技能够高、可以学的配方。"
+L["Learn From:"] = "学习来源："
+L["Pick where the recipes are learned. Trainers and vendors can show you the way."] = "选择配方从哪里学。训练师和商人可以为你指路。"
+L["Trainer or Vendor"] = "训练师或商人"
+L["Quest or Other"] = "任务或其他"
+L["Any Way"] = "任意方式"
+L["Learn: %s at the auction house"] = "学习：拍卖行 %s"
+L["Shift-click to search the auction house."] = "按住 Shift 点击在拍卖行搜索。"
+L["No recipes to learn here with these filters."] = "用这些筛选，这里没有要学的配方。"

@@ -3681,3 +3681,15 @@ L["You have %d. %s in Settings keeps %d. Empty uses that again."] = "Tu en as %d
 L["You have %d. The usual amount is %d. Empty uses that again."] = "Tu en as %d. Le nombre habituel est %d. Vide reprend ce nombre."
 L["Use Usual"] = "Habituel"
 L["Keep in Stock"] = "Garder en stock"
+
+-- Learn next's Have Skill and Learn From (2026-11-17)
+L["Have Skill"] = "Compétence suffisante"
+L["Only shows recipes your skill is high enough to learn now."] = "Montre seulement les recettes que ta compétence permet d'apprendre maintenant."
+L["Learn From:"] = "Apprendre auprès de :"
+L["Pick where the recipes are learned. Trainers and vendors can show you the way."] = "Choisis où les recettes s'apprennent. Pour les maîtres et les marchands, on peut te montrer le chemin."
+L["Trainer or Vendor"] = "Maître ou marchand"
+L["Quest or Other"] = "Quête ou autre"
+L["Any Way"] = "Toutes"
+L["Learn: %s at the auction house"] = "Apprendre : %s à l'hôtel des ventes"
+L["Shift-click to search the auction house."] = "Maj-clic pour chercher à l'hôtel des ventes."
+L["No recipes to learn here with these filters."] = "Aucune recette à apprendre ici avec ces filtres."

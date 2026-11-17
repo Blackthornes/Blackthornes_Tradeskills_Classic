@@ -3683,3 +3683,15 @@ L["You have %d. %s in Settings keeps %d. Empty uses that again."] = "У тебя
 L["You have %d. The usual amount is %d. Empty uses that again."] = "У тебя %d. Обычное число: %d. Пусто снова берёт это число."
 L["Use Usual"] = "Обычное"
 L["Keep in Stock"] = "Держать в запасе"
+
+-- Learn next's Have Skill and Learn From (2026-11-17)
+L["Have Skill"] = "Хватает навыка"
+L["Only shows recipes your skill is high enough to learn now."] = "Показывает только рецепты, для которых твоего навыка уже хватает."
+L["Learn From:"] = "Где учить:"
+L["Pick where the recipes are learned. Trainers and vendors can show you the way."] = "Выбери, где учить рецепты. К учителям и торговцам мы можем показать путь."
+L["Trainer or Vendor"] = "Учитель или торговец"
+L["Quest or Other"] = "Задание или другое"
+L["Any Way"] = "Любой способ"
+L["Learn: %s at the auction house"] = "Изучить: %s на аукционе"
+L["Shift-click to search the auction house."] = "Shift-клик ищет на аукционе."
+L["No recipes to learn here with these filters."] = "С этими фильтрами здесь нечего изучать."
