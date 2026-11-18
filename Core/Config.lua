@@ -625,6 +625,10 @@ local DEFAULTS = {
         -- unticked for new saves (the owner, 2026-10-28); a value already
         -- saved is kept. Never rename it. See Logic/RealmPrices.lua.
         realmPrices = true,
+        -- Say in chat when prices come in from the guild or realm (the
+        -- owner, 2026-11-18). Off unless ticked; never rename it. See
+        -- GuildPrices:NoteHeard and RealmPrices:NoteHeard.
+        sharedChatNotice = false,
         -- Send your own disenchant results and recipe skills to the
         -- addon's maker (2026-10-18). Off unless ticked; never rename it.
         -- See Logic/Contribute.lua.
