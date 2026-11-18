@@ -350,6 +350,15 @@ function ItemTooltip:LinesFor(itemID, count, link)
         value = ns.Prices:GetValue(itemID, "market")
     end
 
+    -- Your other account's scan, when it saw the item after this one did:
+    -- that is your own play too, and an account that never scans would
+    -- otherwise say "not scanned yet" on every item it was sent.
+    local linkedAt
+    if ns.Prices.GetLinkedValue then
+        local linked, at = ns.Prices:GetLinkedValue(itemID, "market", value)
+        if linked and linked > 0 then value, linkedAt = linked, at end
+    end
+
     -- A stored zero is a scan that saw no listings, not an item the market
     -- values at nothing.
     if not value or value <= 0 then
@@ -380,7 +389,13 @@ function ItemTooltip:LinesFor(itemID, count, link)
 
     -- An old price is still the best anyone has, so it is shown -- with its
     -- age, which is the part that decides whether to trust it.
-    if ns.Prices.IsStale and ns.Prices:IsStale(itemID) then
+    if linkedAt then
+        local fresh = ns.Config and ns.Config:Get("staleAfterSeconds") or (48 * 3600)
+        local age = time() - linkedAt
+        if age > fresh then
+            text = L.Format("%s  (%s)", text, Util.FormatAgeAgo(age))
+        end
+    elseif ns.Prices.IsStale and ns.Prices:IsStale(itemID) then
         local age = ns.Prices:GetAge(itemID)
         if age then
             text = L.Format("%s  (%s)", text, Util.FormatAgeAgo(age))
@@ -397,7 +412,15 @@ function ItemTooltip:LinesFor(itemID, count, link)
         lines[#lines + 1] = { L["This one"], Util.FormatMoney(rollValue, { short = true }) }
     end
 
-    local lowest = self:LowestLine(itemID)
+    local lowest
+    if linkedAt then
+        local min = ns.Prices:GetLinkedValue(itemID, "lowest")
+        if min and min > 0 then
+            lowest = { L["Lowest posting"], Util.FormatMoney(min, { short = true }) }
+        end
+    else
+        lowest = self:LowestLine(itemID)
+    end
     if lowest then lines[#lines + 1] = lowest end
 
     local trend = self:TrendLine(itemID)
