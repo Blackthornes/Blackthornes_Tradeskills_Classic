@@ -637,52 +637,10 @@ function RoadPlan:Plan(opts)
         end
     end
 
-    local shopping, shopCost = RoadPlan.Shopping(steps)
-
     return {
         steps = steps, current = current, total = total, saved = saved, back = back, stuck = stuck,
         skill = now, max = opts.max, line = line, pickBy = real and "real" or "lowest",
-        shopping = shopping, shopCost = shopCost,
     }
-end
-
---- Does a vendor keep this in stock (vials, thread)? Read safely.
-local function FromVendor(itemID)
-    local vendor = ns.Vendor
-    if not (vendor and vendor.KeepsInStock) then return false end
-    local ok, keeps = pcall(vendor.KeepsInStock, vendor, itemID)
-    return ok and keeps == true
-end
-
---- Every material the road still needs, added up across the steps left
---- (a player's report, 2026-11-17: Alchemy's road showed each step's herbs
---- and vials on that step only, so they gathered for step one and had to
---- go back out for every step after). Each { itemID, count, bags, bank,
---- alts, buy, vendor }, in the order the road first needs them; what you
---- own comes off once, as on the steps.
--- @return the list, and what is left to buy costs
-function RoadPlan.Shopping(steps)
-    local list, byItem, cost = {}, {}, 0
-    for _, step in ipairs(steps or {}) do
-        if not step.done and step.kind == "craft" then
-            for _, need in ipairs(step.needs or {}) do
-                local line = byItem[need.itemID]
-                if not line then
-                    line = { itemID = need.itemID, count = 0, bags = 0, bank = 0, alts = 0, buy = 0,
-                        vendor = FromVendor(need.itemID) }
-                    byItem[need.itemID] = line
-                    list[#list + 1] = line
-                end
-                line.count = line.count + need.count
-                line.bags = line.bags + need.bags
-                line.bank = line.bank + need.bank
-                line.alts = line.alts + (need.alts or 0)
-                line.buy = line.buy + need.buy
-                cost = cost + need.buy * (need.unit or 0)
-            end
-        end
-    end
-    return list, cost
 end
 
 --- How many of an item the character playing's other characters hold:
@@ -730,18 +688,10 @@ function RoadPlan.Shown(steps)
     return open
 end
 
---- The list's rows: Shown's, with the whole road's shopping first while
---- more than one craft step is left to buy for.
+--- The list's rows: Shown's. The whole road's shopping row went (the
+--- owner, 2026-11-19): each step lists what it needs and has Queue Step.
 function RoadPlan.Listed(plan)
-    local rows = RoadPlan.Shown(plan and plan.steps)
-    if not plan or plan.fishing or #(plan.shopping or {}) == 0 then return rows end
-    local crafts = 0
-    for _, step in ipairs(plan.steps or {}) do
-        if not step.done and step.kind == "craft" and #(step.needs or {}) > 0 then crafts = crafts + 1 end
-    end
-    if crafts < 2 then return rows end
-    table.insert(rows, 1, { kind = "shop", needs = plan.shopping, cost = plan.shopCost or 0 })
-    return rows
+    return RoadPlan.Shown(plan and plan.steps)
 end
 
 --------------------------------------------------------------------------------
@@ -905,8 +855,7 @@ end
 --- learn, its materials on the list to buy (as Learn next's Queue materials).
 -- Only the step clicked (the owner, 2026-11-18): it once put the vendor
 -- materials of every later step on the list too, which read as the whole
--- road queued. Queue All is the one button for the whole road. The road's
--- "Get everything before you start" row still adds up every material.
+-- road queued. Queue All is the one button for the whole road.
 -- With the plan, lines that older Queue Step left for this road
 -- (`forRoad`) come off, so its list holds only what was asked for.
 -- @return true when something went on
@@ -1485,20 +1434,6 @@ function RoadPlan.Texts(step, professionName, level, line)
                 local where = ns.LearnNext.ZoneName and ns.LearnNext.ZoneName(place) or place.inside or place.zone
                 texts.lines[1] = L.Format("%s trainer in %s", professionName, where)
             end
-        end
-        return texts
-    end
-
-    if step.kind == "shop" then
-        texts.title = L["Get everything before you start"]
-        local fromVendor = {}
-        for _, need in ipairs(step.needs or {}) do
-            texts.lines[#texts.lines + 1] = RoadPlan.NeedText(need)
-            if need.vendor and need.buy > 0 then fromVendor[#fromVendor + 1] = ItemName(need.itemID) end
-        end
-        if #fromVendor > 0 then
-            texts.lines[#texts.lines + 1] = L.Format("A vendor sells %s. Buy them all in one stop.",
-                table.concat(fromVendor, ", "))
         end
         return texts
     end
