@@ -3758,3 +3758,6 @@ L["Got prices for %d items from %d players on your realm."] = "Prix reçus pour 
 L["Got prices for %d items from 1 player on your realm."] = "Prix reçus pour %d objets d'un joueur de ton royaume."
 L["Got prices for 1 item from %s in your guild."] = "Prix reçu pour 1 objet de %s, de ta guilde."
 L["Confirm"] = "Confirmer"
+L["Tradeskills' settings have a window of their own."] = "Les réglages de Tradeskills ont leur propre fenêtre."
+L["Open Tradeskills settings"] = "Ouvrir les réglages de Tradeskills"
+L["Or right-click the minimap button."] = "Ou fais un clic droit sur le bouton de la minicarte."
