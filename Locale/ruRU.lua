@@ -3769,3 +3769,9 @@ L["Row Size:"] = "Размер строк:"
 L["Roomy"] = "Просторно"
 L["Compact"] = "Компактно"
 L["Compact fits more rows in each list. Type /reload to see it."] = "Компактно помещает больше строк в каждый список. Введи /reload, чтобы увидеть."
+
+
+-- Upgrades Only on the profession window (2026-11-22).
+L["Upgrades Only:"] = "Только улучшения:"
+L["Shows only the gear you can make that beats what you wear now."] = "Показывает только снаряжение, которое ты можешь создать и которое лучше того, что на тебе сейчас."
+L["Nothing you can make here is an upgrade right now."] = "Сейчас ничего из того, что ты можешь создать здесь, не будет улучшением."

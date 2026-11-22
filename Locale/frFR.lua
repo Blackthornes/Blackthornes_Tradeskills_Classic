@@ -3767,3 +3767,9 @@ L["Row Size:"] = "Taille des lignes :"
 L["Roomy"] = "Aéré"
 L["Compact"] = "Compact"
 L["Compact fits more rows in each list. Type /reload to see it."] = "Compact affiche plus de lignes dans chaque liste. Tape /reload pour le voir."
+
+
+-- Upgrades Only on the profession window (2026-11-22).
+L["Upgrades Only:"] = "Améliorations seulement :"
+L["Shows only the gear you can make that beats what you wear now."] = "Montre seulement l'équipement que tu peux fabriquer et qui est meilleur que ce que tu portes."
+L["Nothing you can make here is an upgrade right now."] = "Rien de ce que tu peux fabriquer ici n'est une amélioration pour l'instant."
