@@ -2346,12 +2346,13 @@ function CraftPanel:RefreshQueued()
         and not self:IsCollapsed() and ns.Queue:Count() > 0
         and CraftPanel.QueuedFits(self.frame:GetRight(), UIParent and UIParent:GetRight())
 
-    if not wanted then
+    local entries = wanted and ns.Queue:GetAll()
+    -- In the Queue tab's Sort By order (2026-11-26).
+    if entries and ns.Queue.Ordered then entries = ns.Queue:Ordered(entries) end
+    if not entries or #entries == 0 then
         if self.queuedFrame then self.queuedFrame:Hide() end
         return
     end
-
-    local entries = ns.Queue:GetAll()
 
     local frame = self:BuildQueued()
     frame:SetHeight(self.frame:GetHeight())
