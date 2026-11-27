@@ -93,6 +93,9 @@ local FOREVER_SKILLS = {
     ["raptor hide belt"] = 140,
     ["raptor hide harness"] = 140,
     ["green whelp armor"] = 150,
+    -- A player saw its trainer ask for 225 (2026-11-21), where the
+    -- estimate said 205.
+    ["rugged armor kit"] = 225,
 }
 
 -- Required skills read from recipe items' tooltips, one read per item a
