@@ -124,6 +124,8 @@
 --                  mailAt, nil when never read this way (2026-11-10).
 --   clearedAt      when the player last cleared this character's saved
 --                  items (Butler:ClearHoldings), else nil.
+--   professions    { { name (the client's), skill } }, each learned
+--                  profession as saved, highest skill first (2026-11-27).
 --
 -- At a mailbox and the bank (2026-10-11), Butler asks two more things:
 --
@@ -1090,6 +1092,20 @@ local function Listed()
     return counts, at
 end
 
+local function SavedProfessions(record)
+    local list = {}
+    for _, profession in ipairs(type(record.professions) == "table" and record.professions or {}) do
+        if type(profession) == "table" and profession.learned ~= false and type(profession.name) == "string" then
+            list[#list + 1] = { name = profession.name, skill = tonumber(profession.skillLevel) or 0 }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.skill ~= b.skill then return a.skill > b.skill end
+        return a.name < b.name
+    end)
+    return list
+end
+
 local function Holdings()
     local list = {}
     local records = Characters()
@@ -1113,6 +1129,9 @@ local function Holdings()
                 playing = character.isCurrent == true
                     or (ns.Characters ~= nil and ns.Characters:IsPlaying(character.key) == true),
                 linked = character.linkedFrom,
+                -- Each learned profession and its skill, as saved, for
+                -- Butler's "Characters That Get Them:" rows (2026-11-27).
+                professions = SavedProfessions(record),
                 bank = Counts(record.bank),
                 mail = Counts(record.mail),
                 bankAt = Stamp(record.bankAt),
