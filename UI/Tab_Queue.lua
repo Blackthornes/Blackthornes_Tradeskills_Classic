@@ -1090,7 +1090,7 @@ end
 local function Refresh()
     if not widgets.craftList then return end
 
-    local queue = ns.Queue:GetAll()
+    local queue = ns.Queue:Shown()
 
     entryCosts = ns.Queue:GetEntryCosts()
 
