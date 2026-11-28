@@ -62,6 +62,31 @@ local function CityOf(place)
 end
 LearnNext.CityOf = CityOf
 
+-- Silverpine's and Undercity's maps on the client (UiMapAssignment: world
+-- minX, minY, maxX, maxY). Classic puts the Apothecarium's trainers and
+-- vendors on Silverpine's map, a spot above ground just outside the city
+-- (a player's report, 2026-11-28: Show Me Where led there). They are
+-- moved onto Undercity's own map, so the pin and the arrow lead inside.
+local SILVERPINE = { -1133.3332519531, -750, 1666.6666259766, 3449.9997558594 }
+local UNDERCITY = { 1237.8411865234, -86.18240356445, 1877.9453125, 873.19262695313 }
+
+--- A place in the Apothecarium's box on Silverpine's map, moved onto
+--- Undercity's map; any other place as it is. A spot the game saw (with
+--- its own mapID) is left alone.
+function LearnNext.InUndercity(place)
+    if type(place) ~= "table" or place.mapID or place.zone ~= "Silverpine Forest" then return place end
+    if CityOf(place) ~= "Undercity" then return place end
+    local x, y = tonumber(place.x) / 100, tonumber(place.y) / 100
+    local worldY = SILVERPINE[4] - x * (SILVERPINE[4] - SILVERPINE[2])
+    local worldX = SILVERPINE[3] - y * (SILVERPINE[3] - SILVERPINE[1])
+    local ux = (UNDERCITY[4] - worldY) / (UNDERCITY[4] - UNDERCITY[2])
+    local uy = (UNDERCITY[3] - worldX) / (UNDERCITY[3] - UNDERCITY[1])
+    place.zone = "Undercity"
+    place.x = math.floor(ux * 1000 + 0.5) / 10
+    place.y = math.floor(uy * 1000 + 0.5) / 10
+    return place
+end
+
 local function Spots()
     return ns.LEARN_SPOTS or {}
 end
@@ -493,11 +518,11 @@ end
 --- else the data's; a dungeon's trainer carries `inside`.
 local function TrainerPlace(row)
     local seen = not row[7] and SeenAt(row[1], row[2], "trainer")
-    return {
+    return LearnNext.InUndercity({
         kind = "trainer", name = row[1], zone = row[2], inside = row[7],
         x = seen and seen.x or row[3], y = seen and seen.y or row[4],
         mapID = seen and seen.mapID,
-    }
+    })
 end
 
 --- Trainers the data keeps under a zone players don't know them by: Tarren
@@ -544,11 +569,11 @@ function LearnNext:Place(record)
             if OnSide(row[5], side) then sideTop = math.max(sideTop or 0, row[6] or 0) end
             if OnSide(row[5], side) and (row[6] or 0) >= needs then
                 local seen = SeenAt(row[1], row[2], "trainer")
-                local place = {
+                local place = LearnNext.InUndercity({
                     kind = "trainer", name = row[1], zone = row[2],
                     x = seen and seen.x or row[3], y = seen and seen.y or row[4],
                     mapID = seen and seen.mapID, price = record.trainerCost,
-                }
+                })
                 local pattern = specialists[row[1]]
                 if pattern == nil then
                     plain[#plain + 1] = place
@@ -576,11 +601,11 @@ function LearnNext:Place(record)
                 local seen = SeenAt(list[i], list[i + 1])
                 local where = seen and { seen.x, seen.y }
                     or (spots.VENDORS or {})[list[i] .. "|" .. (list[i + 1] or "")]
-                vendors[#vendors + 1] = {
+                vendors[#vendors + 1] = LearnNext.InUndercity({
                     kind = "vendor", name = list[i], zone = list[i + 1] ~= "" and list[i + 1] or nil,
                     x = where and where[1], y = where and where[2], mapID = seen and seen.mapID,
                     price = book[2], itemID = itemID,
-                }
+                })
             end
         end
     end
