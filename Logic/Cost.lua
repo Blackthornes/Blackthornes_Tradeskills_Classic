@@ -163,6 +163,28 @@ function Cost:FindAnyRecipeForItem(itemID)
     return self.anyRecipeByOutput and self.anyRecipeByOutput[itemID]
 end
 
+--- Is this a craft with a cooldown? By its ID, the book's ID for it (the
+--- game's window can list a recipe under an ID of its own), or any name
+--- starting "Transmute", English or the book's: every transmute shares one
+--- cooldown, Forever's new ones too. The same test as RoadPlan.OnCooldown.
+function Cost:IsCooldownCraft(recipeID, recipe)
+    local book
+    if ns.RecipeBook and ns.RecipeBook.Get then
+        local ok, record = pcall(ns.RecipeBook.Get, ns.RecipeBook, recipeID)
+        if ok and type(record) == "table" then book = record end
+    end
+    for _, name in ipairs({ book and book.bookName or false, type(recipe) == "table" and recipe.name or false }) do
+        if type(name) == "string" and name:find("^Transmute") then return true end
+    end
+    local cooldowns = ns.Cooldowns
+    if not (cooldowns and cooldowns.HasCooldown) then return false end
+    for _, id in ipairs({ recipeID, book and book.bookID or false }) do
+        local ok, has = pcall(cooldowns.HasCooldown, cooldowns, id)
+        if ok and has == true then return true end
+    end
+    return false
+end
+
 function Cost:RebuildOutputIndex()
     local index = {}
 
