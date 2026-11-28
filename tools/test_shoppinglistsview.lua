@@ -10,6 +10,9 @@
 --      for one at a time.
 --   5. After a buy from a list's search, the results look again for only
 --      what is still needed, and stop once another search took them over.
+--   7. The Lists window opens on top of the Tradeskills window, whose Lists
+--      button opened it (the owner, 2026-11-28: it opened behind). Both are
+--      HIGH, and the main window comes to the front when clicked.
 
 local function noop() end
 
@@ -37,6 +40,9 @@ local function Stub(fields)
     frame.SetFocus = function(self) self.focused = true end
     frame.ClearFocus = function(self) self.focused = false end
     frame.HasFocus = function(self) return self.focused == true end
+    frame.SetToplevel = function(self, on) self.toplevel = on end
+    frame.raised = 0
+    frame.Raise = function(self) self.raised = self.raised + 1 end
     frame.scripts = {}
     frame.SetScript = function(self, name, fn) self.scripts[name] = fn end
     return setmetatable(frame, { __index = function(self, key)
