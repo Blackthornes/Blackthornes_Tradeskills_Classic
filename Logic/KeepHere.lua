@@ -94,11 +94,11 @@ function KeepHere:Kept(itemID)
     return keep
 end
 
---- What of an item the character playing can use up: its bags, bank and
---- mail less what it keeps (a player kept 3 Gold Power Cores in the bank
---- and the queue still used one, 2026-11-28). The keep comes out of the
---- bank first, then the bags, then the mail, so nothing kept is taken out
---- of the bank for a craft. Returns the three counts left.
+--- What of an item the character playing can give away: its bags, bank
+--- and mail less what it keeps, for mail to another character. The keep
+--- comes out of the bank first, then the bags, then the mail. Its own
+--- crafts ask ForCrafts, which holds nothing back. Returns the three
+--- counts left.
 function KeepHere:Spare(itemID, bags, bank, mail)
     bags, bank, mail = math.max(0, tonumber(bags) or 0), math.max(0, tonumber(bank) or 0), math.max(0, tonumber(mail) or 0)
     local keep = self:Kept(itemID)
@@ -110,15 +110,15 @@ function KeepHere:Spare(itemID, bags, bank, mail)
     return bags - fromBags, bank - fromBank, math.max(0, mail - keep)
 end
 
---- What of an item the character playing can use for its own crafts. The
---- keep holds the bank only: what sits in the bags or the mail is still
---- there to craft with (a player kept their 12 Elemental Fire and the list
---- said to buy 4, 2026-11-29). Mailing to another character asks Spare,
---- which holds the bags too. Returns the three counts left.
+--- What of an item the character playing can use for its own crafts: all
+--- of it, bags, bank and mail. The keep only stops an item leaving the
+--- character (mail to another, the Sell list), never its own crafts (a
+--- player kept their 12 Elemental Fire and the list said to buy 4,
+--- 2026-11-29; the owner, the same day: the bank counts too). Mailing to
+--- another character asks Spare, which holds the keep. Returns the three
+--- counts.
 function KeepHere:ForCrafts(itemID, bags, bank, mail)
-    bags, bank, mail = math.max(0, tonumber(bags) or 0), math.max(0, tonumber(bank) or 0), math.max(0, tonumber(mail) or 0)
-    local keep = self:Kept(itemID)
-    return bags, bank - math.min(bank, keep), mail
+    return math.max(0, tonumber(bags) or 0), math.max(0, tonumber(bank) or 0), math.max(0, tonumber(mail) or 0)
 end
 
 --- Keep `count` of an item on the character playing. 0 or nil takes it off

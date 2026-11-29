@@ -1312,8 +1312,8 @@ local function FromBank()
     for itemID, used in pairs(myUse) do
         local carried = inventory.GetBagCount and inventory:GetBagCount(itemID) or 0
         local banked = inventory.GetBankCount and inventory:GetBankCount(itemID) or 0
-        -- Never what it keeps on this character (Logic/KeepHere.lua): a
-        -- player kept 3 in the bank and one came out for a craft (2026-11-28).
+        -- What it keeps on this character still comes out of the bank for
+        -- its own crafts; the keep only stops it leaving (2026-11-29).
         if ns.KeepHere and ns.KeepHere.ForCrafts then
             carried, banked = ns.KeepHere:ForCrafts(itemID, carried, banked, 0)
         end

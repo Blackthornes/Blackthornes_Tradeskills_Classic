@@ -1,18 +1,17 @@
--- Keep on This Character holds items in the bank too (a player, 2026-11-28).
+-- Keep on This Character never stops the character's own crafts.
 --
--- They kept 3 Gold Power Cores, all in the bank. The queue still counted
--- them as there to craft with, and Butler took one out of the bank for a
--- craft. What must hold:
---   1. KeepHere:Spare takes the keep out of the bank first, then the bags,
---      then the mail, and the bigger of Tradeskills' and Butler's numbers wins.
---   2. The shopping list counts only what is past the keep: the kept cores
---      are not "have", and the row does not send you to the bank for them.
---   3. A sub-craft is queued for what the keep leaves short.
---   4. With no keep, nothing changes.
---   5. What sits in the bags is still there to craft with (a player kept
---      their 12 Elemental Fire through Butler, and the shopping list said
---      they had 0 and to buy 4, 2026-11-29). The keep holds the bank only
---      for your own crafts; mailing to another character still keeps all.
+-- A player kept 3 Gold Power Cores in the bank (2026-11-28) and the keep was
+-- made to hold them from crafts too. Then a player kept 12 Elemental Fire
+-- in the bags and the list said to buy 4 (2026-11-29), and the owner said
+-- the same day: kept items in the bank must count for your crafts too. The
+-- keep only stops an item leaving the character. What must hold:
+--   1. KeepHere:Spare (mail to another character) takes the keep out of the
+--      bank first, then the bags, then the mail, and the bigger of
+--      Tradeskills' and Butler's numbers wins.
+--   2. The shopping list counts kept cores in the bank as had, and sends
+--      you to the bank for them; no sub-craft is queued for them.
+--   3. KeepHere:ForCrafts holds nothing back, in the bags, bank or mail.
+
 
 local function noop() end
 
@@ -132,31 +131,26 @@ do
 
     KeepHere:Set(CORE, 3)
     line = Line(CORE)
-    check("kept: one still to get", line and line.shortfall, 1)
-    check("the kept cores are not counted as had", line and line.have, 0)
-    check("nor shown as in the bank", line and line.inBank, 0)
-    check("so no trip to the bank for them", line and line.needsBankTrip, false)
-
-    bank[CORE] = 4
-    line = Line(CORE)
-    check("one past the keep: that one is used", line and line.shortfall, 0)
-    check("and it is in the bank", line and line.inBank, 1)
+    check("kept: still nothing to get", line and line.shortfall, 0)
+    check("the kept cores count as had", line and line.have, 3)
+    check("and show as in the bank", line and line.inBank, 3)
+    check("so the row sends you to the bank", line and line.needsBankTrip, true)
+    check("held for the craft", Queue:HeldBy(nil, CORE), 3)
 
     KeepHere:Set(CORE, KeepHere.MOST)
-    check("Keep All: none used", Line(CORE).shortfall, 1)
+    check("Keep All: still nothing to get", Line(CORE).shortfall, 0)
     settings.autoQueueSubCrafts = true
 end
 
 print("")
-print("a sub-craft for what the keep leaves short")
+print("no sub-craft for kept cores in the bank")
 do
     Reset()
     bank[CORE] = 3
-    Queue:Add(SCOPE_RECIPE, 1)
-    check("no keep: no core to make", Queued(CORE_RECIPE), 0)
     KeepHere:Set(CORE, 3)
+    Queue:Add(SCOPE_RECIPE, 1)
     Queue:RebuildDependencies()
-    check("kept: one core queued to make", Queued(CORE_RECIPE), 1)
+    check("kept: no core queued to make", Queued(CORE_RECIPE), 0)
 end
 
 print("")
@@ -171,22 +165,20 @@ do
     check("and nothing to buy", line and line.shortfall, 0)
     check("held for the craft", Queue:HeldBy(nil, FIRE), 12)
     Reset()
-    local b, k, m = KeepHere:ForCrafts(FIRE, 12, 0, 0)
-    check("no keep: all 12 in the bags", b, 12)
     KeepHere:Set(FIRE, KeepHere.MOST)
-    b, k, m = KeepHere:ForCrafts(FIRE, 12, 3, 2)
+    local b, k, m = KeepHere:ForCrafts(FIRE, 12, 3, 2)
     check("Keep All: the bags still craft", b, 12)
-    check("the bank is held", k, 0)
+    check("the bank still crafts", k, 3)
     check("the mail still crafts", m, 2)
-    b = KeepHere:Spare(FIRE, 12, 0, 0)
+    b, k = KeepHere:Spare(FIRE, 12, 3, 0)
     check("mailing away still keeps the bags", b, 0)
-
+    check("and the bank", k, 0)
 end
 
 _G.BlackthornesButler = nil
 ns.db.keepOnCharacter = nil
 
 if failed > 0 then
-    error(string.format("FAIL -- %d of %d keep in the bank checks wrong", failed, passed + failed))
+    error(string.format("FAIL -- %d of %d keep for crafts checks wrong", failed, passed + failed))
 end
-print(string.format("PASS -- Keep on This Character holds the bank too (%d checks)", passed))
+print(string.format("PASS -- kept items still count for your own crafts (%d checks)", passed))
