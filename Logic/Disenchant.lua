@@ -128,13 +128,16 @@ local RARE = {
                                      { NEXUS_CRYSTAL, 0.005, 1, 1 } } },
 }
 
--- Epic (purple) items.
+-- Epic (purple) items. Past item level 60 Classic's table says one or two
+-- Nexus Crystals; the owner wants one counted until a player's own
+-- disenchants average more (2026-11-29), and GetOutcomes hands over to
+-- those once there are LEARN_AFTER of them.
 local EPIC = {
     { upTo = 45, outcomes = { { SMALL_RADIANT, 1.0, 2, 4 } } },
     { upTo = 50, outcomes = { { LARGE_RADIANT, 1.0, 2, 4 } } },
     { upTo = 55, outcomes = { { SMALL_BRILLIANT, 1.0, 2, 4 } } },
     { upTo = 60, outcomes = { { NEXUS_CRYSTAL, 1.0, 1, 1 } } },
-    { upTo = math.huge, outcomes = { { NEXUS_CRYSTAL, 1.0, 1, 2 } } },
+    { upTo = math.huge, outcomes = { { NEXUS_CRYSTAL, 1.0, 1, 1 } } },
 }
 
 -- The Enchanting skill needed, by item level. Roughly: the published figures
