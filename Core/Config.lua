@@ -47,6 +47,10 @@ local DEFAULTS = {
         -- Commodities only. An item auction cannot be priced in copper at all,
         -- so it steps by a whole silver or matches; see minProfit below.
         undercutCopper = 1,
+        -- List At (2026-11-29): "cheapest" lists at the cheapest listing,
+        -- "average" at the average price from scans (or the cheapest when
+        -- that is higher). Starts on "cheapest"; never rename it.
+        listAt = "cheapest",
 
         -- What to list a craft at when nothing is competing with it: what
         -- its materials are worth, plus this much. Two cases reach it --

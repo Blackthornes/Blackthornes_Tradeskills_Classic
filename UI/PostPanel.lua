@@ -637,6 +637,11 @@ local function ShowRowTooltip(row, line)
         end
     end
 
+    -- List At: Average Price (2026-11-29): where the price came from.
+    if line.priceBasis == "average" and ns.Profit and ns.Profit.AVERAGE_WHY then
+        GameTooltip:AddLine(ns.Profit.AVERAGE_WHY, Theme.Unpack("accent"))
+    end
+
     GameTooltip:AddLine(line.isCommodity
         and L["Sells from all your bags at once"]
         or L["Lists one stack at a time"], 0.5, 0.5, 0.5)
@@ -2394,6 +2399,10 @@ function PostPanel:Refresh()
         if self.overcutBox then
             self.overcutBox:SetShown(showBox)
             self.overcutBox:SetChecked(ns.Config:Get("overcutting") == true)
+            -- Greyed while List At is Average Price (2026-11-29).
+            local average = ns.Config:Get("listAt") == "average"
+            self.overcutBox:SetAlpha(average and 0.4 or 1)
+            self.overcutBox:EnableMouse(not average)
         end
         if self.craftedOnlyBox then
             self.craftedOnlyBox:SetShown(showBox)

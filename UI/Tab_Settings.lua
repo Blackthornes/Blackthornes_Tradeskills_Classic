@@ -70,6 +70,15 @@ local function GreyQueueFromSell(widgets, on)
     box:EnableMouse(on and true or false)
 end
 
+-- "Overcutting:" only works with List At: Cheapest Listing, so it is
+-- greyed and takes no clicks while Average Price is picked.
+local function GreyOvercutting(widgets, average)
+    local box, row = widgets.overcutting, widgets.overcuttingRow
+    if not box then return end
+    if row then row:SetAlpha(average and 0.4 or 1) else box:SetAlpha(average and 0.4 or 1) end
+    box:EnableMouse(not average)
+end
+
 -- "Prefer TSM Prices:" only means something while TSM Prices is on, so it
 -- is greyed and takes no clicks while that is off.
 local function GreyPreferTSM(widgets, tsmOn)
@@ -593,6 +602,23 @@ local function Build(outer)
 
     CreateSection(pages.pricing, 1, L["AUCTION PRICES"])
 
+    -- List At (the owner said build it, 2026-11-29, from a mockup):
+    -- Cheapest Listing (the start) or Average Price. Saved as `listAt`.
+    -- Overcutting only works with Cheapest Listing, so it greys out.
+    local listAtRow = CreateRow(pages.pricing, 1, L["List At:"],
+        L["Cheapest Listing matches the lowest price up now. Average Price lists at what it usually sells for in your scans. When others ask more, it lists at their price. Others selling for less sell first."])
+
+    widgets.listAt = Widgets.CreateDropdown(listAtRow, {
+        { text = L["Cheapest Listing"], value = "cheapest" },
+        { text = L["Average Price"], value = "average" },
+    }, function(value)
+        Config:Set("listAt", value)
+        GreyOvercutting(widgets, value == "average")
+        UI:RefreshActiveTab()
+        if ns.PostPanel and ns.PostPanel.Refresh then ns.PostPanel:Refresh() end
+    end, { width = 140 })
+    widgets.listAt:SetPoint("TOPLEFT", CONTROL_X, 0)
+
     local undercutRow = CreateRow(pages.pricing, 1, L["Undercut By:"],
         L["How far under the cheapest listing you post. Set 0 to match it."])
 
@@ -619,6 +645,7 @@ local function Build(outer)
         if ns.PostPanel and ns.PostPanel.Refresh then ns.PostPanel:Refresh() end
     end, false)
     widgets.overcutting:SetPoint("TOPLEFT", CONTROL_X, -2)
+    widgets.overcuttingRow = overcutRow
 
     local cutRow = CreateRow(pages.pricing, 1, L["Auction House Cut:"],
         L["The share of each sale the auction house keeps."])
@@ -2999,6 +3026,8 @@ local function Refresh()
     widgets.mouseWheel:SetChecked(Config:Get("mouseWheelListing") == true)
     widgets.saleTotal:SetChecked(Config:Get("saleTotal") == true)
     widgets.overcutting:SetChecked(Config:Get("overcutting") == true)
+    widgets.listAt:SetValue(Config:Get("listAt") == "average" and "average" or "cheapest", true)
+    GreyOvercutting(widgets, Config:Get("listAt") == "average")
     widgets.subCrafts:SetChecked(Config:Get("autoQueueSubCrafts") ~= false)
     widgets.freeSpaceFirst:SetChecked(Config:Get("craftFreesSpaceFirst") ~= false)
     widgets.altCrafts:SetChecked(Config:Get("suggestOtherCharacters") ~= false)

@@ -153,7 +153,7 @@ end
 -- @return price, basis, why, uncertain  -- basis is "undercut", "match",
 --   "market", "derived", "uncontested", "mine", "floor", "list" (raised to
 --   its list's Lowest Price), "highest" (lowered to the Highest the player
---   set) or "overcut", and nil price when there is
+--   set), "overcut" or "average" (List At: Average Price), and nil price when there is
 --   nothing to go on. "derived" (never scanned) and "uncontested" (scanned,
 --   but every listing is yours) are both the material-value figure from
 --   DeriveFromMaterials above, and are the two bases that are not evidence
@@ -401,7 +401,7 @@ end
 -- Only for listing what is already in the bags (the owner, 2026-11-17):
 -- the Profit tab, Queue, Level Up and the other craft lists keep the
 -- market's price, so turning it on never makes every craft look worth it.
-Profit.RIVAL_BASES = { match = true, undercut = true, overcut = true }
+Profit.RIVAL_BASES = { match = true, undercut = true, overcut = true, average = true }
 
 function Profit:PostAtMinimumProfit()
     return ns.Config:Get("postAtMinProfit") == true
@@ -561,6 +561,24 @@ function Profit:ChooseRivalPostPrice(itemID, knownCost, link)
 
     local undercut = ns.Config:Get("undercutCopper") or 1
 
+    -- List At: Average Price (the owner said build it, 2026-11-29, from a
+    -- mockup): list at the smoothed market value from scans, the same usual
+    -- price Butler reads before the cut, or at the cheapest rival's price
+    -- when that is higher. Never under what others ask. No market value
+    -- yet falls through to the usual undercut. The player's own price, list
+    -- rules and Post at Minimum Profit still apply on top (ChoosePostPrice).
+    if self:ListAtAverage() then
+        local market = Read("market")
+        if type(market) == "number" and market > 0 then
+            local cheapest = math.max(1, math.floor(rival))
+            local average = math.max(1, math.floor(market))
+            if average > cheapest then
+                return average, "average", Profit.AVERAGE_WHY, uncertain
+            end
+            return cheapest, "match", nil, uncertain
+        end
+    end
+
     -- Overcutting (the owner, 2026-10-15): post just under the big stack
     -- rather than under a few cheap ones that will sell first anyway.
     if status == true and not (link and Util.LinkSuffix and Util.LinkSuffix(link)) then
@@ -639,8 +657,18 @@ Profit.OVERCUT = { WALL_MIN = 5, WALL_RATIO = 2, FRESH = 3600, CAP = 1.25 }
 -- What the switch does, in Settings and on the auction house drawer.
 Profit.OVERCUT_HELP = L["Posts just under the big stack when a few cheaper ones should sell within a day. Only for things that stack."]
 
+-- List At (2026-11-29): "cheapest" (the start) lists at the cheapest
+-- listing, less Undercut By; "average" lists at the average price from
+-- scans, or the cheapest when that is higher. Saved as `listAt`, never
+-- rename it. Overcutting only works with Cheapest Listing.
+Profit.AVERAGE_WHY = L["Average price from your scans"]
+
+function Profit:ListAtAverage()
+    return ns.Config:Get("listAt") == "average"
+end
+
 function Profit:Overcutting()
-    return ns.Config:Get("overcutting") == true
+    return ns.Config:Get("overcutting") == true and not self:ListAtAverage()
 end
 
 --- The overcut price for one, or nil when Overcutting is off or the book
