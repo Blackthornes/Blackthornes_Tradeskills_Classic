@@ -110,6 +110,17 @@ function KeepHere:Spare(itemID, bags, bank, mail)
     return bags - fromBags, bank - fromBank, math.max(0, mail - keep)
 end
 
+--- What of an item the character playing can use for its own crafts. The
+--- keep holds the bank only: what sits in the bags or the mail is still
+--- there to craft with (a player kept their 12 Elemental Fire and the list
+--- said to buy 4, 2026-11-29). Mailing to another character asks Spare,
+--- which holds the bags too. Returns the three counts left.
+function KeepHere:ForCrafts(itemID, bags, bank, mail)
+    bags, bank, mail = math.max(0, tonumber(bags) or 0), math.max(0, tonumber(bank) or 0), math.max(0, tonumber(mail) or 0)
+    local keep = self:Kept(itemID)
+    return bags, bank - math.min(bank, keep), mail
+end
+
 --- Keep `count` of an item on the character playing. 0 or nil takes it off
 --- the list. True, or false and why.
 function KeepHere:Set(itemID, count)

@@ -9,11 +9,16 @@
 --      are not "have", and the row does not send you to the bank for them.
 --   3. A sub-craft is queued for what the keep leaves short.
 --   4. With no keep, nothing changes.
+--   5. What sits in the bags is still there to craft with (a player kept
+--      their 12 Elemental Fire through Butler, and the shopping list said
+--      they had 0 and to buy 4, 2026-11-29). The keep holds the bank only
+--      for your own crafts; mailing to another character still keeps all.
 
 local function noop() end
 
 local CORE, BAR, SCOPE = 10558, 3577, 10546
 local CORE_RECIPE, SCOPE_RECIPE = 12584, 12597
+local FIRE, CLOAK, CLOAK_RECIPE = 7068, 14134, 18422
 
 local ns = {}
 ns.NewModule = function(name) local m = {}; ns[name] = m; return m end
@@ -35,6 +40,8 @@ local RECIPES = {
         quantityMin = 1, quantityMax = 1, reagents = { { itemID = BAR, quantity = 1 } } },
     [SCOPE_RECIPE] = { recipeID = SCOPE_RECIPE, name = "Scope", outputItemID = SCOPE,
         quantityMin = 1, quantityMax = 1, reagents = { { itemID = CORE, quantity = 1 } } },
+    [CLOAK_RECIPE] = { recipeID = CLOAK_RECIPE, name = "Cloak of Fire", outputItemID = CLOAK,
+        quantityMin = 1, quantityMax = 1, reagents = { { itemID = FIRE, quantity = 4 } } },
 }
 local record = {}
 ns.Recipes = {
@@ -53,7 +60,7 @@ ns.Inventory = {
 }
 
 -- A core costs far more to buy than its bar, so the queue makes one.
-local PRICES = { [CORE] = 5000, [BAR] = 100, [SCOPE] = 20000 }
+local PRICES = { [CORE] = 5000, [BAR] = 100, [SCOPE] = 20000, [FIRE] = 5300, [CLOAK] = 90000 }
 ns.Prices = { GetValue = function(_, id) return PRICES[id] end }
 ns.Vendor = { GetUnitPrice = function() return nil end, IsLimited = function() return false end }
 ns.Profit = { Analyse = function() return nil end }
@@ -150,6 +157,30 @@ do
     KeepHere:Set(CORE, 3)
     Queue:RebuildDependencies()
     check("kept: one core queued to make", Queued(CORE_RECIPE), 1)
+end
+
+print("")
+print("kept in the bags: still there for your own crafts")
+do
+    Reset()
+    bags[FIRE] = 12
+    _G.BlackthornesButler = { KeepHere = { Count = function(_, id) return id == FIRE and KeepHere.MOST or nil end } }
+    Queue:Add(CLOAK_RECIPE, 1)
+    local line = Line(FIRE)
+    check("Butler keeps all 12: the row shows 12 had", line and line.have, 12)
+    check("and nothing to buy", line and line.shortfall, 0)
+    check("held for the craft", Queue:HeldBy(nil, FIRE), 12)
+    Reset()
+    local b, k, m = KeepHere:ForCrafts(FIRE, 12, 0, 0)
+    check("no keep: all 12 in the bags", b, 12)
+    KeepHere:Set(FIRE, KeepHere.MOST)
+    b, k, m = KeepHere:ForCrafts(FIRE, 12, 3, 2)
+    check("Keep All: the bags still craft", b, 12)
+    check("the bank is held", k, 0)
+    check("the mail still crafts", m, 2)
+    b = KeepHere:Spare(FIRE, 12, 0, 0)
+    check("mailing away still keeps the bags", b, 0)
+
 end
 
 _G.BlackthornesButler = nil

@@ -1314,8 +1314,8 @@ local function FromBank()
         local banked = inventory.GetBankCount and inventory:GetBankCount(itemID) or 0
         -- Never what it keeps on this character (Logic/KeepHere.lua): a
         -- player kept 3 in the bank and one came out for a craft (2026-11-28).
-        if ns.KeepHere and ns.KeepHere.Spare then
-            carried, banked = ns.KeepHere:Spare(itemID, carried, banked, 0)
+        if ns.KeepHere and ns.KeepHere.ForCrafts then
+            carried, banked = ns.KeepHere:ForCrafts(itemID, carried, banked, 0)
         end
         local short = used - (myMake[itemID] or 0) - carried
         local take = math.min(short, banked)

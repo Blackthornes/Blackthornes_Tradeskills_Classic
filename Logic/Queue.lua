@@ -73,12 +73,14 @@ local function SelfKey()
 end
 
 --- What the character playing owns of an item (bags, bank and mail) less
---- what it keeps on this character (Logic/KeepHere.lua): a kept item is
---- never counted as there to craft with (2026-11-28).
+--- what it keeps in the bank (Logic/KeepHere.lua): a kept item in the bank
+--- is never counted as there to craft with (2026-11-28), one in the bags
+--- still is (2026-11-29).
 local function SpareOwned(itemID)
     local owned = ns.Inventory:GetOwnedCount(itemID)
     if not (ns.KeepHere and ns.KeepHere.Kept) then return owned end
-    return math.max(0, owned - ns.KeepHere:Kept(itemID))
+    local bank = ns.Inventory.GetBankCount and ns.Inventory:GetBankCount(itemID) or 0
+    return math.max(0, owned - math.min(bank, ns.KeepHere:Kept(itemID)))
 end
 
 local function CharacterRecord(characterKey)
@@ -2279,10 +2281,10 @@ function Queue:BuildShoppingList()
             local bought = ns.AHBuys and ns.AHBuys:GetPending(itemID) or 0
             local boughtMore = BoughtBeyondMail(itemID, inMail)
 
-            -- What it keeps on this character is not there to craft with,
-            -- in the bank least of all (Logic/KeepHere.lua, 2026-11-28).
-            if ns.KeepHere and ns.KeepHere.Spare then
-                inBags, inBank, inMail = ns.KeepHere:Spare(itemID, inBags, inBank, inMail)
+            -- What it keeps in the bank is not there to craft with; what
+            -- sits in the bags still is (Logic/KeepHere.lua, 2026-11-29).
+            if ns.KeepHere and ns.KeepHere.ForCrafts then
+                inBags, inBank, inMail = ns.KeepHere:ForCrafts(itemID, inBags, inBank, inMail)
             end
             inMail = inMail + boughtMore
             local have = inBags + inBank + inMail
