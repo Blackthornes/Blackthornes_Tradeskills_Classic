@@ -81,8 +81,15 @@ function PriceGraph.Series(itemID, windowKey, now)
     if #points >= 2 then return points, "hourly", tracked end
 
     -- An item with no hourly prices still has the price table's last few
-    -- scans of its market value. Better a short line than an empty well.
-    if not tracked then
+    -- scans of its market value, and the daily market values kept for the
+    -- trend, one a day for two weeks, each drawn at the end of its day.
+    -- The daily values come first, up to the day of the oldest scan kept,
+    -- then the scans. The scans alone cover only the last twelve, which a
+    -- player who scans several times a day fills in a day or two (a
+    -- player's report, 2026-11-29: most of the history read under 24
+    -- hours). A kept item with under two hourly prices (starred after its
+    -- scans) draws them too.
+    do
         local record = ns.Prices and ns.Prices:Get(itemID)
         local market = {}
         for _, reading in ipairs(record and type(record.history) == "table" and record.history or {}) do
@@ -91,20 +98,19 @@ function PriceGraph.Series(itemID, windowKey, now)
                 market[#market + 1] = { t = reading.t, p = reading.m }
             end
         end
-        if #market >= 2 then return market, "market", tracked end
 
-        -- Then the daily market values kept for the trend, one a day,
-        -- each drawn at the end of its day (or now, for today).
+        local firstDay = market[1] and math.floor(market[1].t / 86400) or math.huge
         local trend = record and type(record.trend) == "table" and record.trend or {}
-        local daily = {}
+        local line = {}
         for index = 1, #trend - 1, 2 do
             local day, value = trend[index], trend[index + 1]
-            if type(day) == "number" and type(value) == "number" and value > 0 then
+            if type(day) == "number" and type(value) == "number" and value > 0 and day < firstDay then
                 local t = math.min(now, (day + 1) * 86400 - 1)
-                if t > now - window.seconds then daily[#daily + 1] = { t = t, p = value } end
+                if t > now - window.seconds then line[#line + 1] = { t = t, p = value } end
             end
         end
-        if #daily >= 2 then return daily, "market", tracked end
+        for _, point in ipairs(market) do line[#line + 1] = point end
+        if #line >= 2 then return line, "market", tracked end
     end
 
     return points, nil, tracked
