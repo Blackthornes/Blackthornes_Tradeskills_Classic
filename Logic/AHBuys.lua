@@ -231,14 +231,22 @@ AHBuys.awaiting = nil
 
 --- What the shopping list would have said these units cost, before the
 --- player looked them up (Prices:CostBeforeLook): the vendor's price for
---- what a vendor sells, else up the auction listings.
+--- what a vendor sells, else up the auction listings. A shop with only a
+--- few in stock, or one set to Buy past on the Level Up tab, is passed over
+--- as the list passes it over (3 Earthroot "expected" 2s 40c from such a
+--- shop while the list showed 3s 60c, a player's report 2026-11-30).
 function AHBuys:Estimate(itemID, quantity)
     local vendor = ns.Vendor and ns.Vendor.GetUnitPrice and ns.Vendor:GetUnitPrice(itemID)
+    if vendor and ns.Vendor.IsLimited and ns.Vendor:IsLimited(itemID) then vendor = nil end
     local auction
     if ns.Prices and ns.Prices.CostBeforeLook then
         local ok, cost = pcall(ns.Prices.CostBeforeLook, ns.Prices, itemID, quantity,
             function(seen) return AHBuys:BoughtSince(itemID, seen) end)
         auction = ok and tonumber(cost) or nil
+    end
+    -- Set to Buy counts only while the auction house has a price, as on the list.
+    if vendor and auction and ns.Cost and ns.Cost.SkipsVendor and ns.Cost:SkipsVendor(itemID) then
+        vendor = nil
     end
     if vendor and (not auction or vendor * quantity <= auction) then return vendor * quantity end
     return auction
