@@ -255,7 +255,7 @@ do
   check("a trainer out in a zone keeps the zone",
     Road.Texts(journey, "Alchemy", 15, 171).lines[1], "Alchemy trainer in Tirisfal Glades")
   check("Thunder Bluff from Mulgore's map", ns.LearnNext.ZoneName(
-    { name = "x", zone = "Mulgore", x = 47.5, y = 33.0 }), "Thunder Bluff")
+    { name = "x", zone = "Mulgore", x = 38.0, y = 30.0 }), "Thunder Bluff")
   check("Darnassus from Teldrassil's map", ns.LearnNext.ZoneName(
     { name = "x", zone = "Teldrassil", x = 30.0, y = 50.0 }), "Darnassus")
   ns.LearnNext.TrainerFor = saved
