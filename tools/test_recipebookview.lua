@@ -314,6 +314,8 @@ ns.Profit = savedProfit
 print("\nrecipes to learn: the recipe wishlist")
 -- Its star column and Wishlist First (2026-11-17), only while it is on.
 local starredSet, wishOn = { [2] = true }, true
+local savedProfitForWish = ns.Profit
+ns.Profit = setmetatable({ WayTag = function() return nil end }, { __index = savedProfitForWish })
 local savedWishlist, savedWishlistUI = ns.Wishlist, ns.WishlistUI
 ns.Wishlist = { IsOn = function() return wishOn end, Prune = function() return 0 end,
   Has = function(_, id) return starredSet[id] == true end }
@@ -352,6 +354,7 @@ check("off, no star", starRow.star.shownNow, false)
 check("off, no menu line", list.opts.menu(list.data[1]), nil)
 ns.Widgets.CreateCheckbox = savedCheckbox
 ns.Wishlist, ns.WishlistUI = savedWishlist, savedWishlistUI
+ns.Profit = savedProfitForWish
 
 if failures > 0 then error(("%d recipes view check(s) failed"):format(failures)) end
 print("\n  recipes to learn view: all checks passed")
