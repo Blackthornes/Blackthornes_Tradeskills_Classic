@@ -4,6 +4,17 @@ Versions follow [semantic versioning](https://semver.org): the middle number
 moves for new behaviour, the last for fixes alone. The newest version goes at
 the top; a release is refused if its version has no section here.
 
+## 0.12.0
+
+- Post at Minimum Profit keeps listings above a profit you pick.
+- Minimums by Profession sets a lowest price for each profession.
+- A recipe wishlist keeps the recipes you want to learn.
+- Item tooltips say what an item is used in.
+- Road to 300 has Stop At, Fewest Materials and Skip on each step.
+- The queue can be sorted.
+- The Sell list has a Price History button.
+- Various bug fixes.
+
 ## 0.11.0
 
 - Road to 300 now covers Cooking, First Aid and Fishing.
