@@ -63,6 +63,14 @@ function TravelMap.Spot(mapID, continent, north, west)
     return x, y
 end
 
+--- A trip point ({ continent, north, west }) as a spot on `mapID`, both
+--- numbers, or nil. Never `point and Spot(...)`: an `and` keeps only the
+--- first of the two answers, so the line had no y and never drew.
+function TravelMap.PointSpot(mapID, point)
+    if type(point) ~= "table" then return nil end
+    return TravelMap.Spot(mapID, point.continent, point.north, point.west)
+end
+
 --- The trip as lines: { { kind, from = {continent, north, west}, to = ... } },
 --- from where you stand through every step still ahead. A Hearthstone has
 --- no line; it starts the next one where it lands.
@@ -237,8 +245,8 @@ function TravelMap:Draw()
     local width, height = view.width, view.height
     local aspect = height / width
     local lines, dots = 0, 0
-    local function Place(continent, north, west)
-        return TravelMap.Spot(view.mapID, continent, north, west)
+    local function Place(point)
+        return TravelMap.PointSpot(view.mapID, point)
     end
     local function AddDot(x, y, size)
         dots = dots + 1
@@ -251,8 +259,8 @@ function TravelMap:Draw()
 
     for _, leg in ipairs(TravelMap.Legs(plan, here)) do
         local from, to = leg.from, leg.to
-        local x1, y1 = from and Place(from.continent, from.north, from.west)
-        local x2, y2 = to and Place(to.continent, to.north, to.west)
+        local x1, y1 = Place(from)
+        local x2, y2 = Place(to)
         if x1 and x2 and from.continent == to.continent then
             for _, piece in ipairs(TravelMap.Pieces(leg.kind, x1, y1, x2, y2, aspect)) do
                 if lines >= TravelMap.MAX_PIECES then break end
@@ -270,7 +278,7 @@ function TravelMap:Draw()
         if x2 and leg.stop then AddDot(x2, y2, 0.012) end
     end
     local place = plan.place
-    local px, py = place and Place(place.continent, place.north, place.west)
+    local px, py = Place(place)
     if px then AddDot(px, py, 0.02) end
     self:Trim(lines, dots)
 end
