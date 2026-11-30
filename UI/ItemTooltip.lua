@@ -114,11 +114,12 @@ ItemTooltip.SHIFT_SETTINGS = {
     crate   = "tooltipCrateShift",
     disenchant = "tooltipDisenchantShift",
     bought  = "tooltipBoughtShift",
+    usedin  = "tooltipUsedInShift",
 }
 
 local TooltipShift = ns.TooltipShift
 if TooltipShift then
-    TooltipShift.KEYS = { "value", "sales", "trend", "recipe", "enchant", "crate", "disenchant", "bought" }
+    TooltipShift.KEYS = { "value", "sales", "trend", "recipe", "enchant", "crate", "disenchant", "bought", "usedin" }
 
     function TooltipShift.Read(key)
         local name = ItemTooltip.SHIFT_SETTINGS[key]
@@ -137,7 +138,7 @@ end
 if TooltipShift then
     local anyShift = TooltipShift.AnyShift
     function TooltipShift:AnyShift()
-        if ItemTooltip.crateHeld or ItemTooltip.boughtHeld then return true end
+        if ItemTooltip.crateHeld or ItemTooltip.boughtHeld or ItemTooltip.usedInHeld then return true end
         return anyShift(self)
     end
 end
@@ -349,6 +350,15 @@ function ItemTooltip:LinesFor(itemID, count, link)
         value = ns.Prices:GetValue(itemID, "market")
     end
 
+    -- Your other account's scan, when it saw the item after this one did:
+    -- that is your own play too, and an account that never scans would
+    -- otherwise say "not scanned yet" on every item it was sent.
+    local linkedAt
+    if ns.Prices.GetLinkedValue then
+        local linked, at = ns.Prices:GetLinkedValue(itemID, "market", value)
+        if linked and linked > 0 then value, linkedAt = linked, at end
+    end
+
     -- A stored zero is a scan that saw no listings, not an item the market
     -- values at nothing.
     if not value or value <= 0 then
@@ -367,6 +377,7 @@ function ItemTooltip:LinesFor(itemID, count, link)
 
         self:AddCraftedLines(lines, itemID)
         self:AddBoughtLines(lines, itemID)
+        self:AddUsedInLines(lines, itemID)
         self:AddRecipeLines(lines, itemID)
         self:AddSealedLines(lines, itemID)
         self:AddCrateLines(lines, itemID)
@@ -378,7 +389,13 @@ function ItemTooltip:LinesFor(itemID, count, link)
 
     -- An old price is still the best anyone has, so it is shown -- with its
     -- age, which is the part that decides whether to trust it.
-    if ns.Prices.IsStale and ns.Prices:IsStale(itemID) then
+    if linkedAt then
+        local fresh = ns.Config and ns.Config:Get("staleAfterSeconds") or (48 * 3600)
+        local age = time() - linkedAt
+        if age > fresh then
+            text = L.Format("%s  (%s)", text, Util.FormatAgeAgo(age))
+        end
+    elseif ns.Prices.IsStale and ns.Prices:IsStale(itemID) then
         local age = ns.Prices:GetAge(itemID)
         if age then
             text = L.Format("%s  (%s)", text, Util.FormatAgeAgo(age))
@@ -395,7 +412,15 @@ function ItemTooltip:LinesFor(itemID, count, link)
         lines[#lines + 1] = { L["This one"], Util.FormatMoney(rollValue, { short = true }) }
     end
 
-    local lowest = self:LowestLine(itemID)
+    local lowest
+    if linkedAt then
+        local min = ns.Prices:GetLinkedValue(itemID, "lowest")
+        if min and min > 0 then
+            lowest = { L["Lowest posting"], Util.FormatMoney(min, { short = true }) }
+        end
+    else
+        lowest = self:LowestLine(itemID)
+    end
     if lowest then lines[#lines + 1] = lowest end
 
     local trend = self:TrendLine(itemID)
@@ -423,6 +448,7 @@ function ItemTooltip:LinesFor(itemID, count, link)
 
     self:AddCraftedLines(lines, itemID)
     self:AddBoughtLines(lines, itemID)
+    self:AddUsedInLines(lines, itemID)
     self:AddRecipeLines(lines, itemID)
     self:AddSealedLines(lines, itemID)
     self:AddCrateLines(lines, itemID)
@@ -548,6 +574,22 @@ function ItemTooltip:AddRecipeLines(lines, itemID)
     end
 
     for _, line in ipairs(recipe) do lines[#lines + 1] = line end
+    self:AddWishlistLine(lines, itemID)
+end
+
+--- "On your wishlist", one gold line on a recipe item that teaches a
+--- recipe the character playing starred (Logic/Wishlist.lua, 2026-11-17).
+--- It follows the recipe lines' Off, Shift or Always.
+function ItemTooltip:AddWishlistLine(lines, itemID)
+    local wishlist, book = ns.Wishlist, ns.RecipeBook
+    if not (wishlist and wishlist:IsOn() and book and book.ForItem) then return end
+    local ok, record = pcall(book.ForItem, book, itemID)
+    if not ok or type(record) ~= "table" or not wishlist:Has(record.recipeID) then return end
+    if not ItemTooltip.Shows("recipe") then
+        lines.held = true
+        return
+    end
+    lines[#lines + 1] = { L["On your wishlist"], "" }
 end
 
 --- What it cost the last time you made one, what it last went up at, and
@@ -599,6 +641,56 @@ function ItemTooltip:AddBoughtLines(lines, itemID)
     lines[#lines + 1] = { L["Average paid"],
         Util.FormatMoney(bought.average, { short = true }) .. "  "
             .. L.Format("(%d in %d buys)", bought.units, bought.buys) }
+end
+
+--- Which professions use a material (asked 2026-11-17, Logic/UsedIn.lua):
+--- "Used in" with each profession your characters know a recipe for and how
+--- many, and with Shift held up to three recipe names for each. When none
+--- of them use it, the professions that could, in grey, and with Shift one
+--- recipe for example. Nothing for an item no recipe uses.
+function ItemTooltip:AddUsedInLines(lines, itemID)
+    self.usedInHeld = nil
+    if ns.Config and ns.Config:Get("tooltipUsedIn") == false then return end
+    local usedIn = ns.UsedIn
+    if not (usedIn and usedIn.For) then return end
+
+    local ok, answer = pcall(usedIn.For, usedIn, itemID)
+    if not ok or type(answer) ~= "table" then return end
+
+    if not ItemTooltip.Shows("usedin") then
+        lines.held = true
+        return
+    end
+
+    local wrap = usedIn.Wrap
+    local grey = not answer.mine or nil
+    local function Add(label, text, muted)
+        for i, part in ipairs(wrap(text)) do
+            lines[#lines + 1] = { i == 1 and label or " ", part, muted }
+        end
+    end
+
+    if answer.mine then
+        Add(L["Used in"], answer.counts)
+    else
+        Add(L["Used in"], answer.list, grey)
+        Add(" ", L["Your characters don't use it yet."], grey)
+    end
+
+    local shift = ns.TooltipShift
+    if shift and not shift.ShiftDown() then
+        lines.held = true
+        self.usedInHeld = true
+        return
+    end
+
+    if answer.mine then
+        for _, profession in ipairs(answer.professions) do
+            Add("   " .. profession[1], profession[2])
+        end
+    elseif answer.example then
+        Add(L["For example"], answer.example)
+    end
 end
 
 --- How well it sells (Logic/Demand.lua), coloured by level. Nothing when

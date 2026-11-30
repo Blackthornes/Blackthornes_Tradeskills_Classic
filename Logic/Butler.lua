@@ -218,6 +218,22 @@
 -- count for the buy box (UI:SearchAuctionHouse) and it answers true, "one",
 -- so Butler's next click sends the rest. Never raises.
 --
+-- Butler's recipe wishlist row (the owner said build it, 2026-11-17)
+-- reads the starred recipes the open vendor or trainer teaches:
+--
+--   _G.BlackthornesTS.Butler:WishlistHere()   -- a list, or nil; reads only
+--
+-- { { recipeID, name, itemID (the recipe item, at a vendor), price (copper
+-- for one, or nil), needs (the skill it asks for), short (that skill when
+-- the character playing is short of it, else nil), kind = "vendor" or
+-- "trainer", index (its place in the vendor's or trainer's list now; nil
+-- for a trainer line it can't teach yet) } }, in the window's order. nil
+-- with "Recipe Wishlist:" off or no vendor or trainer open; an empty list
+-- when it teaches nothing starred. Butler buys (BuyMerchantItem) or trains
+-- (BuyTrainerService) by index itself, one a click, and never changes the
+-- wishlist. While Butler's Wishlist module is loaded, Tradeskills' own card
+-- under the window stays hidden (UI/Wishlist.lua).
+--
 -- Butler's "Cheapest Skill-Up" line (a player asked, the owner said build
 -- it, 2026-10-19) shows the Level Up tab's top pick for each profession:
 --
@@ -234,6 +250,18 @@
 -- the trainer) is { profession, english (its English name), skill, max,
 -- capped = true } with no recipe, so Butler can name the rank to train.
 -- QueueSkillUp puts one in the queue (Queue:Ensure).
+--
+-- Butler's "Keep Level Up Materials:" (a player asked, the owner said
+-- build it, 2026-11-17, off unless ticked in Butler) keeps what the Level
+-- Up list still needs:
+--
+--   _G.BlackthornesTS.Butler:LevelUpMaterials()   -- a table, or nil; reads only
+--
+-- { [itemID] = profession (the client's name) } for every material of a
+-- recipe the character playing knows (not a dropped profession) while that
+-- craft is orange or yellow ("optimal" or "medium"), Cooking and First Aid
+-- too. Prices play no part. Kept for 60 seconds or until the recipes are
+-- read again. nil on any error.
 --
 -- Butler's "Craft When It Pays More" (2026-10-19, a player asked, the
 -- owner said build it, off unless ticked in Butler) asks, only while that
@@ -1793,15 +1821,65 @@ local function ReadLine(skillLineID)
     return nil
 end
 
+--- Cooking and First Aid from the Professions book, each { name,
+--- skillLineID, skillLevel, maxSkillLevel }: Forever's trade skill lines
+--- leave the secondary professions out, so Butler's line never showed them
+--- (a player asked, 2026-11-17). As Logic/RoadPlan.lua reads them.
+local function FromBook()
+    local found = {}
+    local getAll, getInfo = rawget(_G, "GetProfessions"), rawget(_G, "GetProfessionInfo")
+    if type(getAll) ~= "function" or type(getInfo) ~= "function" then return found end
+    local ok, indexes = pcall(function() return { getAll() } end)
+    if not ok then return found end
+    for i = 1, 6 do
+        local index = indexes[i]
+        if type(index) == "number" then
+            local read, entry = pcall(function()
+                local name, _, rank, maxRank, _, _, skillLine = getInfo(index)
+                if type(name) ~= "string" or name == "" then return nil end
+                return {
+                    name = name .. "",
+                    skillLineID = type(skillLine) == "number" and skillLine + 0 or nil,
+                    skillLevel = type(rank) == "number" and rank + 0 or 0,
+                    maxSkillLevel = type(maxRank) == "number" and maxRank + 0 or 0,
+                }
+            end)
+            if read and entry and entry.maxSkillLevel > 0 then found[#found + 1] = entry end
+        end
+    end
+    return found
+end
+
+--- The learned professions Recipes knows, then the book's that it lacks.
+local function Learned()
+    local recipes = ns.Recipes
+    local list, seen = {}, {}
+    if recipes and recipes.GetLearnedProfessions then
+        local ok, learned = pcall(recipes.GetLearnedProfessions, recipes)
+        for _, entry in ipairs(ok and type(learned) == "table" and learned or {}) do
+            if type(entry) == "table" and entry.name then
+                list[#list + 1] = entry
+                seen[entry.name] = true
+            end
+        end
+    end
+    for _, entry in ipairs(FromBook()) do
+        if not seen[entry.name] then
+            list[#list + 1] = entry
+            seen[entry.name] = true
+        end
+    end
+    return list
+end
+
 --- The character's learned professions, found by skill line, by the
 --- client's name and by the English name of either of Forever's two IDs.
 local function LearnedLookup()
     local byLine, byName, byEnglish = {}, {}, {}
     local recipes = ns.Recipes
-    if not (recipes and recipes.GetLearnedProfessions) then return byLine, byName, byEnglish end
-    local ok, list = pcall(recipes.GetLearnedProfessions, recipes)
+    if not recipes then return byLine, byName, byEnglish end
     local english = recipes.SKILL_LINE_PROFESSIONS or {}
-    for _, entry in ipairs(ok and type(list) == "table" and list or {}) do
+    for _, entry in ipairs(Learned()) do
         if type(entry) == "table" and (tonumber(entry.maxSkillLevel) or 0) > 0 and entry.name then
             local info = { professionName = entry.name, skillLevel = entry.skillLevel,
                 maxSkillLevel = entry.maxSkillLevel }
@@ -1900,10 +1978,8 @@ local function NextSkillUp()
     end
     -- A profession at its cap with nothing on the Level Up tab (gathering
     -- ones have no crafts) still says it is capped, from the saved read.
-    local recipes = ns.Recipes
-    if recipes and recipes.GetLearnedProfessions then
-        local ok, list = pcall(recipes.GetLearnedProfessions, recipes)
-        for _, entry in ipairs(ok and type(list) == "table" and list or {}) do
+    if ns.Recipes then
+        for _, entry in ipairs(Learned()) do
             local skill, max = type(entry) == "table" and tonumber(entry.skillLevel), type(entry) == "table" and tonumber(entry.maxSkillLevel)
             if skill and max and max > 0 and skill >= max and entry.name and not seen[entry.name] then
                 seen[entry.name] = true
@@ -1952,6 +2028,75 @@ function Butler:QueueSkillUp(recipeID)
     local ok, done, why = pcall(queue.Ensure, queue, recipeID, 1)
     if ok and done then return true end
     return false, ok and why or L["the queue would not take it"]
+end
+
+--------------------------------------------------------------------------------
+-- Materials still used to level, for Butler's "Keep Level Up Materials:"
+--------------------------------------------------------------------------------
+
+local LEVEL_UP_SECONDS = 60
+local levelUpMats, levelUpKey, levelUpAt
+
+--- Every material a craft on the Level Up list still uses while that craft
+--- is orange or yellow for the character playing. Read straight from the
+--- recipes (the Level Up tab's own list, less its prices), so it stays
+--- cheap enough to ask for every bag item.
+local function LevelUpMaterials()
+    local recipes, skillUp = ns.Recipes, ns.SkillUp
+    if not (recipes and recipes.GetAll and skillUp and skillUp.GetForRecipe) then return nil end
+    local key = (SelfKey() or "?") .. ":" .. RecipesStamp()
+    if levelUpMats and levelUpKey == key and Now() - (levelUpAt or 0) < LEVEL_UP_SECONDS then
+        return levelUpMats
+    end
+
+    -- Recipes in a fixed order, so an item used by two professions is
+    -- named the same way every time.
+    local ids, known = {}, recipes:GetAll() or {}
+    for recipeID, recipe in pairs(known) do
+        if type(recipe) == "table" and type(recipe.reagents) == "table" then ids[#ids + 1] = recipeID end
+    end
+    table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)
+
+    local answer, lookup, names = {}, {}, {}
+    local english = recipes.SKILL_LINE_PROFESSIONS or {}
+    for _, recipeID in ipairs(ids) do
+        local recipe = known[recipeID]
+        local dropped = recipes.IsDropped and recipes:IsDropped(recipe)
+        local info = not dropped and skillUp:GetForRecipe(recipeID, recipe) or nil
+        if info and SKILL_UP_TIERS[info.tier] then
+            local line = recipe.skillLineID
+            local name = line and names[line]
+            if line and name == nil then
+                local found = ProfessionOf(line, lookup)
+                name = found and found.professionName or english[line] or false
+                names[line] = name
+            end
+            if name then
+                for _, reagent in ipairs(recipe.reagents) do
+                    local itemID = type(reagent) == "table" and tonumber(reagent.itemID)
+                    if itemID and (answer[itemID] == nil or name < answer[itemID]) then
+                        answer[itemID] = name
+                    end
+                end
+            end
+        end
+    end
+
+    levelUpMats, levelUpKey, levelUpAt = answer, key, Now()
+    return answer
+end
+
+--- { [itemID] = profession name (the client's) } for every material a
+--- craft the character playing knows still uses while it gives a point
+--- (orange or yellow). An item two professions use names the first by
+--- name. Never raises, writes nothing; nil on any error. A fresh table
+--- each time.
+function Butler:LevelUpMaterials()
+    local ok, answer = pcall(LevelUpMaterials)
+    if not (ok and type(answer) == "table") then return nil end
+    local copy = {}
+    for itemID, name in pairs(answer) do copy[itemID] = name end
+    return copy
 end
 
 --------------------------------------------------------------------------------
@@ -2005,6 +2150,27 @@ function Butler:VendorPrice(itemID)
     itemID = tonumber(itemID)
     if not itemID then return nil end
     return VendorPrice(itemID)
+end
+
+--- The starred recipes the open vendor or trainer teaches, for Butler's
+--- wishlist row; nil while the wishlist is off or nothing is open. Never
+--- raises, writes nothing; a fresh table each time.
+function Butler:WishlistHere()
+    local ok, list = pcall(function()
+        local wishlist = ns.Wishlist
+        if not wishlist then return nil end
+        local here, kind = wishlist:Here()
+        if not (here and kind) then return nil end
+        local copy = {}
+        for _, entry in ipairs(here) do
+            copy[#copy + 1] = { recipeID = entry.recipeID, name = entry.name, itemID = entry.itemID,
+                price = entry.price, needs = entry.needs, short = entry.short, kind = entry.kind,
+                index = entry.index }
+        end
+        return copy
+    end)
+    if ok and type(list) == "table" then return list end
+    return nil
 end
 
 --- Look up items on the auction house, from Butler's Search click. Every

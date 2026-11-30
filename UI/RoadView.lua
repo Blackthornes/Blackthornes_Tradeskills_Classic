@@ -153,7 +153,7 @@ local function UpdateRow(row, step)
         title = CHECK .. " " .. title
         row.name:SetTextColor(Theme.Unpack("dim"))
     elseif step.kind == "craft" then
-        title = TierColorCode(step.tier or (step.orange and "optimal" or "medium")) .. title .. "|r"
+        title = TierColorCode(step.tier or (step.orange and "optimal") or "medium") .. title .. "|r"
         row.name:SetTextColor(Theme.Unpack("text"))
     else
         row.name:SetTextColor(Theme.Unpack(current and "accentHi" or "accent"))
@@ -414,7 +414,7 @@ function RoadView:Refresh()
         return
     end
 
-    widgets.list:SetData(ns.RoadPlan.Shown(plan.steps))
+    widgets.list:SetData(ns.RoadPlan.Listed(plan))
     if plan.current then
         widgets.stepOf:SetText(L.Format("Step %d of %d", plan.current, #plan.steps))
     else
@@ -491,7 +491,7 @@ end
 
 --- Queue Step, with a line in chat.
 function RoadView:QueueStep(step)
-    if not ns.RoadPlan:QueueStep(step) then return end
+    if not ns.RoadPlan:QueueStep(step, self.plan) then return end
     if step.learn then
         ns.Print(L.Format("You don't know %s yet, so its materials went on your list to buy. It goes in your queue once you learn it.", step.name))
     else

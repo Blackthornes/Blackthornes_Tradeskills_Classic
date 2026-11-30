@@ -106,6 +106,12 @@ local function RowMenu(analysis)
             if ns.Demand then ns.Demand:WarnIfLow(analysis.outputItemID, analysis.name) end
         end },
     }
+    -- The Keep in Stock box (UI/StockBox.lua, 2026-11-17).
+    if analysis.outputItemID and ns.StockBox then
+        lines[#lines + 1] = { text = L["Set Keep in Stock"], run = function()
+            ns.StockBox:Open(analysis.outputItemID, analysis.name)
+        end }
+    end
     if analysis.outputItemID and ns.Scanner and ns.Scanner.isAuctionHouseOpen then
         lines[#lines + 1] = { text = L["Search the Auction House"], run = function()
             ns.UI:SearchAuctionHouse(analysis.outputItemID)
@@ -1926,6 +1932,35 @@ local function OrderKey()
         tostring(Method()), state.search or "" }, "|")
 end
 
+--- The empty list's words when some professions have minimums of their
+--- own: the one picked by name, else that some have their own. False
+--- when the profession picked has none, so today's words stay.
+local function ShowProfessionHidden(hidden)
+    local best = hidden[1]
+    local bestText = Util.FormatMoney(best and best.profit or 0, { noColor = true, short = true })
+
+    if state.profession then
+        local profit, margin, profession = ns.Profit:MinimumsFor({ skillLineID = state.profession })
+        if not profession then return false end
+        local name = ns.Auctions and ns.Auctions.ProfessionLabel
+            and ns.Auctions:ProfessionLabel(profession) or profession
+        local floor = Util.FormatMoney(profit or 0, { noColor = true, short = true })
+        widgets.emptyLabel:SetText(#hidden == 1
+            and L.Format("%d craft hidden by your minimums in Settings.\n%s asks for %s profit and %d%% margin.\nThe best right now makes %s.",
+                #hidden, name, floor, margin or 0, bestText)
+            or L.Format("%d crafts hidden by your minimums in Settings.\n%s asks for %s profit and %d%% margin.\nThe best right now makes %s.",
+                #hidden, name, floor, margin or 0, bestText))
+        return true
+    end
+
+    widgets.emptyLabel:SetText(#hidden == 1
+        and L.Format("%d craft hidden by your minimums in Settings.\nSome professions have their own.\nThe best right now makes %s.",
+            #hidden, bestText)
+        or L.Format("%d crafts hidden by your minimums in Settings.\nSome professions have their own.\nThe best right now makes %s.",
+            #hidden, bestText))
+    return true
+end
+
 local function BuildList()
     local key = OrderKey()
     if key ~= state.orderKey then
@@ -1965,6 +2000,18 @@ end
 
 local function Refresh()
     if not widgets.list then return end
+
+    -- Recipes to Learn can change the Profit: choice too. VIA shows only
+    -- when more than one way can win, so the headings follow.
+    local method = Method() or "best"
+    if widgets.methodDropdown and state.shownMethod ~= method then
+        widgets.methodDropdown:SetValue(method)
+        if state.shownMethod ~= nil then
+            layoutVersion = layoutVersion + 1
+            ApplyHeadingLayout()
+        end
+        state.shownMethod = method
+    end
 
     local data = BuildList()
 
@@ -2032,6 +2079,11 @@ local function Refresh()
             if state.search ~= "" then
                 widgets.emptyLabel:SetText(L.Format("Nothing matching \"%s\".", state.search))
                 if Widgets.EmptyAction then Widgets.EmptyAction(widgets.emptyLabel, L["Clear Search"], function() widgets.search:SetText("") end) end
+            elseif #hidden > 0 and ns.Profit.HasProfessionMinimums
+                and ns.Profit:HasProfessionMinimums()
+                and ShowProfessionHidden(hidden) then
+                -- A profession's own minimums (2026-11-17) name it, or say
+                -- some have their own, since one number would be wrong.
             elseif #hidden > 0 and (minProfit > 0 or minMargin > 0) then
                 local best = hidden[1]
 
@@ -2170,35 +2222,20 @@ local function BuildCrafts(container)
     -- most, or one way alone. Kept in Settings, so /bts top and /bts why
     -- rank the same way, and the Level Up tab counts what a craft gets
     -- back by it too.
-    local labels = ns.Profit.WAY_LABELS or {}
-    local methodOptions = { { text = L["Profit: Best"], value = "best" } }
-    for _, method in ipairs(ns.Profit.METHODS or {}) do
-        if labels[method] then
-            methodOptions[#methodOptions + 1] = { text = L.Format("Profit: %s", labels[method]), value = method }
-        elseif method == "vendordisenchant" then
-            -- The AH left out, for a player who finds it slow (asked 2026-11-12).
-            methodOptions[#methodOptions + 1] = { text = L["Profit: Vendor and DE"], value = method,
-                tooltip = L["Counts vendor and disenchant money. Leaves the AH out."] }
-        end
-    end
-
+    local methodOptions = ns.Profit.MethodOptions and ns.Profit.MethodOptions()
+        or { { text = L["Profit: Best"], value = "best" } }
     local method = Widgets.CreateDropdown(toolbar, methodOptions, function(value)
-        ns.Config:Set("profitBy", value)
+        if ns.Profit.SetMethod then ns.Profit:SetMethod(value) else ns.Config:Set("profitBy", value) end
 
         -- VIA shows only when more than one way can win.
         layoutVersion = layoutVersion + 1
         ApplyHeadingLayout()
 
         Refresh()
-
-        -- The pane beside the profession window counts the same way.
-        local pane = ns.CraftPanel
-        if pane and pane.RequestRefresh and pane.IsShown and pane:IsShown() then
-            pane:RequestRefresh()
-        end
     end, { width = 170 })
     method:SetPoint("LEFT", profession, "RIGHT", 8, 0)
-    method:SetValue(Method() or "best")
+    state.shownMethod = Method() or "best"
+    method:SetValue(state.shownMethod)
     widgets.methodDropdown = method
 
     local search = Widgets.CreateSearchBox(toolbar, L["Search crafts"], function(text)
@@ -2470,6 +2507,13 @@ local switch = ns.RecipeBookView and ns.RecipeBookView.WithSwitch({
     -- every way to turn one item into gold, after RECIPES TO LEARN.
     extras = (function()
         local list = {}
+        -- All Recipes (UI/AllRecipesView.lua, the owner said build it
+        -- 2026-11-17): every recipe you know, right after My Crafts.
+        if ns.AllRecipesView then
+            list[#list + 1] = { key = "all", text = L["All Recipes"],
+                tip = L["Every recipe you know, grey ones too"],
+                build = ns.AllRecipesView.Build, refresh = ns.AllRecipesView.Refresh }
+        end
         if ns.YourTimeView then
             list[#list + 1] = { key = "time", text = L["Your Time"],
                 tip = L["Farm it, sell the mats, or buy them: which pays best for your time"],
@@ -2498,6 +2542,7 @@ end
 --- Recipes to learn, optionally on one profession.
 ns.ProfitTab = {
     ShowView = ShowView,
+    RowMenu = RowMenu,
     StockLine = StockLine,
     ShowRecipesToLearn = function(profession)
         if not (ns.UI and ns.UI.Show) then

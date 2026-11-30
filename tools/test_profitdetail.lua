@@ -313,4 +313,19 @@ check("a learned one says where it came from",
     StockLine({ stock = 0, learnedLimit = 3 }) == "You have 0. You keep 3 (learned from your sales).")
 check("no number, no line", StockLine({ stock = 2 }) == nil)
 
+print("\nthe row menu sets Keep in Stock")
+local RowMenu = ns.ProfitTab.RowMenu
+local oldStock = ns.StockBox
+local openedFor
+ns.StockBox = { Open = function(_, itemID) openedFor = itemID end }
+local lines = RowMenu({ recipeID = 1, name = "Runecloth Bag", outputItemID = 100 })
+check("Queue One stays first", lines[1].text == "Queue One")
+check("Set Keep in Stock comes next", lines[2] and lines[2].text == "Set Keep in Stock")
+lines[2].run()
+check("it opens the box for the item", openedFor == 100)
+local enchant = RowMenu({ recipeID = 2, name = "Enchant Bracer" })
+local offered = false
+for _, line in ipairs(enchant) do if line.text == "Set Keep in Stock" then offered = true end end
+check("a craft with nothing to hold has no Set Keep in Stock", not offered)
+ns.StockBox = oldStock
 print(("\n%d check(s) passed\n"):format(checks))

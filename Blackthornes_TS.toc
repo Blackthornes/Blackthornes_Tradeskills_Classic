@@ -60,12 +60,14 @@ Logic\CraftOrFarm.lua
 Logic\Shuffle.lua
 Logic\LevelUp.lua
 Logic\RecipeBook.lua
+Logic\UsedIn.lua
 Logic\Waypoints.lua
 Logic\Travel.lua
 Logic\TomTom.lua
 Logic\WayArrow.lua
 Logic\VendorPins.lua
 Logic\LearnNext.lua
+Logic\Wishlist.lua
 Logic\RoadPlan.lua
 Logic\Welcome.lua
 Logic\Queue.lua
@@ -86,6 +88,7 @@ Logic\SellOut.lua
 Logic\GoldLog.lua
 Logic\GoldGoal.lua
 Logic\MethodProfit.lua
+Logic\BuyLog.lua
 Logic\Transfer.lua
 Logic\PriceTransfer.lua
 Logic\SaleAlarm.lua
@@ -145,6 +148,7 @@ UI\HiddenItemsWindow.lua
 UI\PriceEditor.lua
 UI\ListRulesWindow.lua
 UI\KeepBox.lua
+UI\StockBox.lua
 UI\NeverMakeBox.lua
 UI\BuyQuantity.lua
 UI\AuctionsView.lua
@@ -157,6 +161,7 @@ UI\CastBarOnTop.lua
 UI\CraftProgress.lua
 UI\RecipeValue.lua
 UI\CraftProfitCard.lua
+UI\Wishlist.lua
 UI\ItemTooltip.lua
 UI\VendorPriceTip.lua
 UI\EnchantTooltip.lua
@@ -170,6 +175,7 @@ UI\QueueMailPanel.lua
 UI\RecipeBookView.lua
 UI\YourTimeView.lua
 UI\ShuffleView.lua
+UI\AllRecipesView.lua
 UI\Tab_Profit.lua
 UI\RoadView.lua
 UI\Tab_LevelUp.lua
@@ -180,6 +186,7 @@ UI\Tab_Queue.lua
 UI\Tab_Gather.lua
 UI\Tab_Prices.lua
 UI\GoldChart.lua
+UI\SalesBought.lua
 UI\Tab_Sales.lua
 UI\Tab_Stats.lua
 UI\BankView.lua

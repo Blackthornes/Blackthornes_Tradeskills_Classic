@@ -167,7 +167,10 @@ end
 --   there for when it is used and when it is ignored.
 -- @param link optional: the copy to be listed. A random suffix ("of the
 --   Monkey") is priced as that suffix sells, when a recent price is kept.
-function Profit:ChoosePostPrice(itemID, knownCost, link)
+-- @param forSale optional: true only when listing something already in the
+--   bags (Posting:GetPostPrice). Post at Minimum Profit has its say only
+--   then, so the Profit tab and other craft lists keep the market's price.
+function Profit:ChoosePostPrice(itemID, knownCost, link, forSale)
     if not itemID then return nil, nil end
 
     -- A price the player set on the Prices tab (2026-10-06): "use"
@@ -191,7 +194,7 @@ function Profit:ChoosePostPrice(itemID, knownCost, link)
             listName = listName or limitsName
         end
     end
-    if not mine and not high then return self:ChooseMarketPostPrice(itemID, knownCost, link) end
+    if not mine and not high then return self:ChooseMarketPostPrice(itemID, knownCost, link, forSale) end
 
     local status
     if ns.Scanner.GetCommodityStatus then
@@ -205,7 +208,7 @@ function Profit:ChoosePostPrice(itemID, knownCost, link)
         return floor, "mine", L["your own price, set on the Prices tab"], status == nil
     end
 
-    local price, basis, why, uncertain = self:ChooseMarketPostPrice(itemID, knownCost, link)
+    local price, basis, why, uncertain = self:ChooseMarketPostPrice(itemID, knownCost, link, forSale)
 
     -- Highest: never list above it. An item auction takes whole silver only,
     -- so it rounds down. Under the Lowest Price it means nothing and is left out.
@@ -236,8 +239,252 @@ end
 local MATCH_BY_CHOICE = L["your Undercut By is set to 0c, so it matches the cheapest listing"]
 
 --- ChoosePostPrice from the auction house alone, before the player's own
---- price is applied. Same returns.
-function Profit:ChooseMarketPostPrice(itemID, knownCost, link)
+--- price is applied. Same returns. Post at Minimum Profit only when
+--- `forSale` (see ChoosePostPrice).
+function Profit:ChooseMarketPostPrice(itemID, knownCost, link, forSale)
+    local price, basis, why, uncertain = self:ChooseRivalPostPrice(itemID, knownCost, link)
+    if not forSale then return price, basis, why, uncertain end
+    local least, leastWhy = self:MinimumProfitPrice(itemID, price, basis)
+    if least then return least, "minprofit", leastWhy, uncertain end
+    return price, basis, why, uncertain
+end
+
+--------------------------------------------------------------------------------
+-- Minimums by profession
+--------------------------------------------------------------------------------
+
+-- The owner said build it (2026-11-17, from a mockup): each profession can
+-- have its own Minimum Profit and Minimum Margin. Account wide in
+-- `professionMinimums` (never rename it):
+--   [a profession's English name] = { profit = copper, margin = percent }
+-- Either can be missing, and a missing one uses minProfit or
+-- minMarginPercent. The Profit tab, Queue All, Level Up's "worth it" pick,
+-- Post at Minimum Profit and the undercut check follow it. Deals and
+-- Vendor Flips stay on the usual numbers.
+--
+-- The owner asked (2026-11-22, from a mockup): a "Disenchanting" row
+-- (Profit.DISENCHANTING, saved under that name in the same table) sets the
+-- numbers for buying gear on the auction house to disenchant (the
+-- Disenchanting tab's deals, Disenchant:AuctionContext). It is not a
+-- craft, so the crafts' checks (HasProfessionMinimums) leave it out.
+Profit.DISENCHANTING = "Disenchanting"
+
+--- A profession's name as the client shows it.
+local function ProfessionLabel(profession)
+    if ns.Auctions and ns.Auctions.ProfessionLabel then
+        local ok, name = pcall(ns.Auctions.ProfessionLabel, ns.Auctions, profession)
+        if ok and name then return name end
+    end
+    return L[profession] or profession
+end
+
+--- A profession's own numbers, either one nil when it uses the usual.
+-- @return profit (copper) or nil, margin (percent) or nil
+function Profit:GetProfessionMinimums(profession)
+    local all = ns.db and ns.db.professionMinimums
+    local own = type(profession) == "string" and type(all) == "table" and all[profession]
+    if type(own) ~= "table" then return nil, nil end
+    return tonumber(own.profit), tonumber(own.margin)
+end
+
+--- Set one of a profession's numbers: field "profit" (copper) or "margin"
+--- (percent). nil puts it back to the usual; 0 shows everything.
+function Profit:SetProfessionMinimum(profession, field, value)
+    if not ns.db or type(profession) ~= "string" or profession == "" then return end
+    if field ~= "profit" and field ~= "margin" then return end
+
+    value = tonumber(value)
+    if value then
+        value = math.max(0, math.floor(value))
+        if field == "margin" then value = math.min(100, value) end
+    end
+
+    ns.db.professionMinimums = ns.db.professionMinimums or {}
+    local own = ns.db.professionMinimums[profession] or {}
+    own[field] = value
+    ns.db.professionMinimums[profession] = (own.profit or own.margin) and own or nil
+
+    if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
+end
+
+--- Put both of a profession's numbers back to the usual.
+function Profit:ClearProfessionMinimums(profession)
+    if not ns.db or not ns.db.professionMinimums or type(profession) ~= "string" then return end
+    ns.db.professionMinimums[profession] = nil
+    if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
+end
+
+--- Does any profession have a number of its own? (Disenchanting is not
+--- a craft and doesn't count.)
+function Profit:HasProfessionMinimums()
+    for profession in pairs(ns.db and ns.db.professionMinimums or {}) do
+        if profession ~= Profit.DISENCHANTING then
+            local profit, margin = self:GetProfessionMinimums(profession)
+            if profit or margin then return true end
+        end
+    end
+    return false
+end
+
+--- The Minimum Profit (copper) and Minimum Margin (percent) a gear piece
+--- bought to disenchant must clear: the Disenchanting row's own, else the
+--- usual. The third value is true when one of its own was used.
+function Profit:DisenchantMinimums()
+    local profit = ns.Config:Get("minProfit") or 0
+    local margin = ns.Config:Get("minMarginPercent") or 0
+    local ownProfit, ownMargin = self:GetProfessionMinimums(Profit.DISENCHANTING)
+    return ownProfit or profit, ownMargin or margin, (ownProfit or ownMargin) ~= nil
+end
+
+--- The English name of the profession a recipe, an analysis, an item or a
+--- profession name is about, or nil.
+function Profit:ProfessionFor(what)
+    local recipes = ns.Recipes
+    local english = recipes and recipes.EnglishProfessionName
+    if type(what) == "string" then
+        if english then
+            local ok, name = pcall(english, what)
+            if ok and name then return name end
+        end
+        return what
+    end
+    if type(what) == "table" then
+        if what.skillLineID and english then
+            local ok, name = pcall(english, { skillLineID = what.skillLineID })
+            if ok and name then return name end
+        end
+        what = what.outputItemID or what.itemID
+    end
+    if type(what) ~= "number" then return nil end
+
+    if ns.Auctions and ns.Auctions.ProfessionOf then
+        local name = ns.Auctions:ProfessionOf(what)
+        if name then return name end
+    end
+    -- The character playing's own recipes, when the shared index has none.
+    local recipeID = ns.Cost and ns.Cost.FindAnyRecipeForItem and ns.Cost:FindAnyRecipeForItem(what)
+    local recipe = recipeID and recipes and recipes.GetAny and recipes:GetAny(recipeID)
+    if recipe and recipe.skillLineID and english then
+        local ok, name = pcall(english, { skillLineID = recipe.skillLineID })
+        if ok and name then return name end
+    end
+    return nil
+end
+
+--- The Minimum Profit and Minimum Margin a craft must clear: its
+--- profession's own numbers first, else minProfit and minMarginPercent.
+-- @param what a recipe or analysis (by its skill line), an itemID, or a
+--             profession's name
+-- @return profit (copper), margin (percent), and the profession's English
+--         name when one of its own numbers was used (nil otherwise)
+function Profit:MinimumsFor(what)
+    local profit = ns.Config:Get("minProfit") or 0
+    local margin = ns.Config:Get("minMarginPercent") or 0
+
+    local profession = what ~= nil and self:ProfessionFor(what) or nil
+    local ownProfit, ownMargin = self:GetProfessionMinimums(profession)
+    if ownProfit == nil and ownMargin == nil then return profit, margin, nil end
+
+    return ownProfit or profit, ownMargin or margin, profession
+end
+
+--------------------------------------------------------------------------------
+-- Post at Minimum Profit
+--------------------------------------------------------------------------------
+
+-- The owner asked (2026-11-16): when others sell a craft for less than it
+-- can earn, list it at the least that still makes the Minimum Profit
+-- instead of following them down. Off unless ticked (`postAtMinProfit`,
+-- never rename it). Only when a rival set the price (matched, undercut or
+-- overcut) and the craft's cost is known; the Prices tab and list prices
+-- still come first, since ChoosePostPrice applies them after this.
+-- Only for listing what is already in the bags (the owner, 2026-11-17):
+-- the Profit tab, Queue, Level Up and the other craft lists keep the
+-- market's price, so turning it on never makes every craft look worth it.
+Profit.RIVAL_BASES = { match = true, undercut = true, overcut = true }
+
+function Profit:PostAtMinimumProfit()
+    return ns.Config:Get("postAtMinProfit") == true
+end
+
+--- The lowest price one craft can list at and still earn `minProfit`
+--- (after the cut and the deposits ProfitAtPrice counts), rounded up to a
+--- price the auction takes. Nil when the recipe or its cost is unknown.
+function Profit:LeastProfitablePrice(itemID, minProfit)
+    if not itemID then return nil end
+    local recipeID = ns.Cost:FindAnyRecipeForItem(itemID)
+    local recipe = recipeID and ns.Recipes:GetAny(recipeID)
+    local cost = recipeID and ns.Cost:GetCraftCost(recipeID)
+    if not recipe or not cost or not cost.priceable then return nil end
+
+    local yield = cost.yield or 1
+    local keep = 1 - (ns.Config:Get("auctionCut") or 0.05)
+    if yield <= 0 or keep <= 0 then return nil end
+
+    -- Profit grows in a straight line with the price, so the break point
+    -- is worked out once, then nudged up past any rounding.
+    local zero = ProfitAtPrice(recipe, cost, 0)
+    if not zero then return nil end
+    local price = math.max(1, math.ceil(((minProfit or 0) - zero) / (yield * keep)))
+
+    local status
+    if ns.Scanner.GetCommodityStatus then
+        status = ns.Scanner:GetCommodityStatus(itemID)
+    else
+        status = ns.Scanner:IsCommodity(itemID)
+    end
+    local function Round(p)
+        if status == false then return Util.CeilToSilver(p) end
+        return p
+    end
+    price = Round(price)
+    for _ = 1, 3 do
+        local profit = ProfitAtPrice(recipe, cost, price)
+        if not profit or profit >= (minProfit or 0) then break end
+        price = Round(price + 1)
+    end
+    return price
+end
+
+--- Is this a trade good (leather, cloth, bars, herbs and the like)?
+-- Many are also a craft (Light Leather from Ruined Leather Scraps, a bolt
+-- from cloth), but most in the bags were gathered, and a material sells at
+-- the market's price. Reported 2026-11-20: with a 20s Minimum Profit, Light
+-- Leather listed at 21s 44c while the auction house sold it at 34c.
+local TRADE_GOODS = 7
+function Profit.IsTradeGood(itemID)
+    local items = rawget(_G, "C_Item")
+    local instant = type(items) == "table" and items.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+    if type(instant) ~= "function" or not itemID then return false end
+    local ok, _, _, _, _, _, classID = pcall(instant, itemID)
+    return ok and classID == TRADE_GOODS
+end
+
+--- When Post at Minimum Profit is on and a rival's price leaves less than
+--- the Minimum Profit, the price to list at instead and why. Trade goods
+--- are left at the market's price (see IsTradeGood).
+-- @return price, why  -- nil when the rival's price is fine or it is off
+function Profit:MinimumProfitPrice(itemID, price, basis)
+    if not price or not Profit.RIVAL_BASES[basis] or not self:PostAtMinimumProfit() then return nil end
+    if Profit.IsTradeGood(itemID) then return nil end
+    local minProfit, _, profession = self:MinimumsFor(itemID)
+    minProfit = math.max(0, minProfit or 0)
+    local least = self:LeastProfitablePrice(itemID, minProfit)
+    if not least or price >= least then return nil end
+    if minProfit <= 0 then
+        return least, L["others sell for less, so it lists where you break even"]
+    end
+    -- Named when the profession's own number was the one used.
+    if profession then
+        return least, L.Format("others sell for less, so it lists at the least that still makes your %s profit for %s",
+            Util.FormatMoney(minProfit, { noColor = true }), ProfessionLabel(profession))
+    end
+    return least, L.Format("others sell for less, so it lists at the least that still makes your %s profit",
+        Util.FormatMoney(minProfit, { noColor = true }))
+end
+
+--- The market's price before Post at Minimum Profit has its say.
+function Profit:ChooseRivalPostPrice(itemID, knownCost, link)
     if not itemID then return nil, nil end
 
     -- The copy's own suffix price when the link names one with a recent
@@ -354,10 +601,18 @@ function Profit:ChooseMarketPostPrice(itemID, knownCost, link)
                 Util.FormatMoney(matchPrice - underPrice, { noColor = true }))
     end
 
-    local minProfit = ns.Config:Get("minProfit") or 0
+    local minProfit, _, profession = self:MinimumsFor(itemID)
 
     if profit >= minProfit then return underPrice, "undercut" end
 
+    if profession then
+        return matchPrice, "match",
+            L.Format("undercutting to %s leaves %s profit, below your %s minimum for %s",
+                Util.FormatMoney(underPrice, { noColor = true }),
+                Util.FormatMoney(profit, { noColor = true }),
+                Util.FormatMoney(minProfit, { noColor = true }),
+                ProfessionLabel(profession))
+    end
     return matchPrice, "match",
         L.Format("undercutting to %s leaves %s profit, below your %s minimum",
             Util.FormatMoney(underPrice, { noColor = true }),
@@ -670,6 +925,34 @@ function Profit:GetMethod()
     return "best"
 end
 
+--- The Profit: drop-down's choices, in Profit.METHODS order. My Crafts and
+--- Recipes to Learn show the same drop-down (a player saw "(Vendor)" on
+--- every Recipes to Learn row and could not tell why, 2026-11-21).
+function Profit.MethodOptions()
+    local labels = Profit.WAY_LABELS or {}
+    local options = { { text = L["Profit: Best"], value = "best" } }
+    for _, method in ipairs(Profit.METHODS) do
+        if labels[method] then
+            options[#options + 1] = { text = L.Format("Profit: %s", labels[method]), value = method }
+        elseif method == "vendordisenchant" then
+            -- The AH left out, for a player who finds it slow (asked 2026-11-12).
+            options[#options + 1] = { text = L["Profit: Vendor and DE"], value = method,
+                tooltip = L["Counts vendor and disenchant money. Leaves the AH out."] }
+        end
+    end
+    return options
+end
+
+--- Set the Profit: choice, from either drop-down. The pane beside the
+--- profession window counts the same way, so it redraws too.
+function Profit:SetMethod(method)
+    ns.Config:Set("profitBy", method)
+    local pane = ns.CraftPanel
+    if pane and pane.RequestRefresh and pane.IsShown and pane:IsShown() then
+        pane:RequestRefresh()
+    end
+end
+
 --- The ways a craft can be turned into gold, for the row tooltip, the
 --- detail pane and /bts why. Empty when there is only one: the profit
 --- already says it.
@@ -824,7 +1107,9 @@ function Profit:Analyse(recipeID, characterKey, method)
     -- Priced through the same chooser the Sell tab posts at, so the profit
     -- shown here is the profit of the listing that would actually be made.
     -- On an item auction that may be a match rather than an undercut, because
-    -- the server will not take a price with copper in it.
+    -- the server will not take a price with copper in it. No sale flag:
+    -- Post at Minimum Profit is for listing what is in the bags, and here it
+    -- would make every craft look worth making.
     local unitRevenue, basis, _, uncertain =
         self:ChoosePostPrice(recipe.outputItemID, cost)
 
@@ -1126,8 +1411,27 @@ end
 function Profit:GetRanked(opts)
     opts = opts or {}
 
-    local minProfit = opts.minProfit or ns.Config:Get("minProfit") or 0
-    local minMargin = (opts.minMargin or ns.Config:Get("minMarginPercent") or 0) / 100
+    -- Numbers given by the caller hold for every craft; otherwise each
+    -- craft clears its own profession's (MinimumsFor), read once a
+    -- profession.
+    local fixedProfit, fixedMargin = opts.minProfit, opts.minMargin
+    local usualProfit = ns.Config:Get("minProfit") or 0
+    local usualMargin = ns.Config:Get("minMarginPercent") or 0
+    local anyOwn = self:HasProfessionMinimums()
+    local bySkillLine = {}
+    local function Minimums(analysis)
+        local profit, margin = usualProfit, usualMargin
+        if anyOwn and analysis.skillLineID then
+            local known = bySkillLine[analysis.skillLineID]
+            if not known then
+                local p, m = self:MinimumsFor({ skillLineID = analysis.skillLineID })
+                known = { p, m }
+                bySkillLine[analysis.skillLineID] = known
+            end
+            profit, margin = known[1], known[2]
+        end
+        return fixedProfit or profit, (fixedMargin or margin) / 100
+    end
 
     local results = {}
 
@@ -1150,6 +1454,7 @@ function Profit:GetRanked(opts)
             if not analysis.priceable then
                 keep = opts.includeUnpriceable == true
             else
+                local minProfit, minMargin = Minimums(analysis)
                 if analysis.profit < minProfit then keep = false end
                 if keep and analysis.margin < minMargin then keep = false end
                 if keep and opts.craftableOnly and analysis.craftableNow < 1 then keep = false end

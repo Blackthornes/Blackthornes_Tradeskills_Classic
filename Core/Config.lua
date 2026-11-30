@@ -149,6 +149,10 @@ local DEFAULTS = {
         -- already saved is kept.
         allowPostingAtALoss = true,
 
+        -- "Post at Minimum Profit:" (the owner, 2026-11-16): when others sell
+        -- a craft for less, list it at the least that still makes
+        -- minProfit (Profit:MinimumProfitPrice). Off unless ticked.
+        postAtMinProfit = false,
         -- Refuse a listing that, after the auction house's cut, brings in
         -- less than what the last craft of it cost (asked 2026-10-05). Off
         -- by default. See Logic/CraftedCost.lua.
@@ -165,6 +169,12 @@ local DEFAULTS = {
         -- held back only while this is ticked (the owner, 2026-10-16: off
         -- by default). Never rename it.
         sellHoldsAltUpgrades = false,
+
+        -- "Craft First" (2026-11-17, off unless ticked): an item a craft
+        -- the character knows makes worth more stays off List all, dimmed
+        -- with why; its own List button still lists it
+        -- (SisterKeeps:CraftReason). Never rename it.
+        sellHoldsCraftFirst = false,
 
         -- "Show Equipment Upgrades" on Profit, Level Up and the Queue: a
         -- craft that is an upgrade for another character says so after its
@@ -304,6 +314,10 @@ local DEFAULTS = {
         -- rename it.
         tooltipBoughtFor = true,
 
+        -- Which professions use a material, on its tooltip (asked
+        -- 2026-11-17). See ItemTooltip:AddUsedInLines. Never rename it.
+        tooltipUsedIn = true,
+
         -- Off, Shift or Always for each tooltip line (asked 2026-10-18):
         -- true keeps that line for while Shift is held. Whether a line is on
         -- stays in its own setting above, and the sales lines' Shift is
@@ -315,6 +329,7 @@ local DEFAULTS = {
         tooltipDisenchantShift = true,
         tooltipCrateShift = false,
         tooltipBoughtShift = false,
+        tooltipUsedInShift = false,
 
         -- A green arrow on the icon of any gear that is an upgrade for the
         -- character playing, as Blackthornes Equipment judges it. Does
@@ -394,6 +409,19 @@ local DEFAULTS = {
         -- Level Up's "Can afford" (2026-10-22): only crafts whose missing
         -- materials the gold carried can buy. Never rename it.
         levelUpCanAfford = false,
+        -- Learn next's "Have Skill" and "Learn From:" on the LEARN NEXT line
+        -- (2026-11-17): leave out recipes still out of reach, and which way
+        -- they are learned ("trainerVendor", "trainer", "vendor", "drop",
+        -- "quest" or "any"). Never rename either.
+        levelUpHaveSkill = false,
+        levelUpLearnFrom = "trainerVendor",
+        -- The recipe wishlist (2026-11-17): stars on recipes to learn, and
+        -- a note at a vendor or trainer that teaches one. Off unless ticked.
+        -- "Wishlist First" on Level Up's LEARN NEXT line and on Recipes to
+        -- Learn puts starred recipes at the top. Never rename these.
+        recipeWishlistOn = false,
+        levelUpWishlistFirst = true,
+        recipeBookWishlistFirst = true,
         -- Road to 300's "Pick By:" (2026-10-27): "lowest" ranks recipes by
         -- what their materials cost, "real" takes off what a craft sells
         -- back for. Never rename it.
@@ -423,6 +451,8 @@ local DEFAULTS = {
         disenchantSound = true,
         -- What each disenchant gave, said in chat (Logic/DisenchantLog.lua).
         disenchantChat = true,
+        -- The "made 1 of X, 4 left" lines while crafting from the queue.
+        craftChat = true,
         -- The cheer when Set goal makes a Farmer goal.
         goalSound = true,
         -- Farmer goals made with Set goal move with the queue, and go
@@ -595,6 +625,10 @@ local DEFAULTS = {
         -- unticked for new saves (the owner, 2026-10-28); a value already
         -- saved is kept. Never rename it. See Logic/RealmPrices.lua.
         realmPrices = true,
+        -- Say in chat when prices come in from the guild or realm (the
+        -- owner, 2026-11-18). Off unless ticked; never rename it. See
+        -- GuildPrices:NoteHeard and RealmPrices:NoteHeard.
+        sharedChatNotice = false,
         -- Send your own disenchant results and recipe skills to the
         -- addon's maker (2026-10-18). Off unless ticked; never rename it.
         -- See Logic/Contribute.lua.
@@ -648,6 +682,12 @@ local DEFAULTS = {
     -- an item's own number and maxPostedPerItem (2026-10-13). Account wide;
     -- never rename it. See Auctions:GetLimit.
     professionStockLimits = {},
+
+    -- [a profession's English name] = { profit = copper, margin = percent }:
+    -- that profession's own Minimum Profit and Minimum Margin, either one
+    -- missing for the usual (2026-11-17). Account wide; never rename it.
+    -- See Profit:MinimumsFor.
+    professionMinimums = {},
 
     -- recipeID -> the craft's name: crafts the player told the Profit tab to
     -- stop recommending. Account wide; the name is kept so Settings can list
@@ -743,6 +783,10 @@ local DEFAULTS = {
     -- items the queue made for those actions, never more than are carried.
     -- See Logic/QueueActions.lua.
     queueMarks = {},
+
+    -- The recipe wishlist (2026-11-17): GUID -> recipeID -> true, the
+    -- recipes each character starred. Never rename it. See Logic/Wishlist.lua.
+    recipeWishlist = {},
 
     -- What the selling test at a vendor found: { at, result }. See
     -- UI/SellMarked.lua.

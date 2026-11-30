@@ -684,6 +684,16 @@ local function VendorsOf(itemID)
     return vendors
 end
 
+--- Vendors seen in game selling a recipe item for something other than
+--- gold, when VendorPins keeps them (Forever's trade camps; Era has none,
+--- so this is empty there).
+local function SellersOf(itemID)
+    local pins = ns.VendorPins
+    if not (pins and pins.RecipeSellers) then return {} end
+    local ok, sellers = pcall(pins.RecipeSellers, pins, itemID)
+    return ok and type(sellers) == "table" and sellers or {}
+end
+
 --- How a recipe is learned.
 --
 -- @return short, lines  short is one word for a list cell ("Trainer",
@@ -738,6 +748,41 @@ function RecipeBook:LearnFrom(record)
     end
 
     return short or L["Unknown"], lines
+end
+
+--- The ways a recipe item is got besides a trainer or vendor, for Learn
+--- next's "Learn From:" (2026-11-17): the same reading as LearnFrom's.
+--
+-- @return { drop = true when a creature drops it, quest = true when it
+--   comes from a quest, reputation or the other faction }
+function RecipeBook:LearnWays(record)
+    local ways = {}
+    if not record then return ways end
+    for _, itemID in ipairs(record.recipeItems or {}) do
+        local row = Book().ITEMS[itemID]
+        if row and (row.d or 0) > 0 then ways.drop = true end
+        if #VendorsOf(itemID) == 0 and #SellersOf(itemID) == 0 and not (row and row.d)
+            and not record.forever then
+            ways.quest = true
+        end
+    end
+    return ways
+end
+
+--- Every way a recipe is learned, for the Learn Next view's "Learn From:"
+--- (LearnNext.Matches reads it as `place.ways`): LearnWays plus a trainer
+--- (or the profession itself) and a vendor, as LearnFrom reads them.
+function RecipeBook:AllWays(record)
+    local ways = self:LearnWays(record)
+    if not record then return ways end
+    if record.trainerCost or record.starter then ways.trainer = true end
+    for _, itemID in ipairs(record.recipeItems or {}) do
+        if #VendorsOf(itemID) > 0 or #SellersOf(itemID) > 0 then
+            ways.vendor = true
+            break
+        end
+    end
+    return ways
 end
 
 --------------------------------------------------------------------------------

@@ -847,6 +847,82 @@ check("and lets go of the keyboard", undercut.editBox:HasFocus(), false)
 UI.tabs.settings.refresh()
 check("the next redraw shows it", undercut.editBox.text, "25")
 
+-- Minimums by Profession (2026-11-17): a profit and a margin box per
+-- profession under Minimum Margin, empty for the usual, typed in silver.
+local ownMinimums = {}
+ns.Profit.GetProfessionMinimums = function(_, name)
+    local own = ownMinimums[name]
+    if own then return own.profit, own.margin end
+end
+ns.Profit.SetProfessionMinimum = function(_, name, field, value)
+    ownMinimums[name] = ownMinimums[name] or {}
+    ownMinimums[name][field] = value
+end
+ns.Profit.ClearProfessionMinimums = function(_, name) ownMinimums[name] = nil end
+ns.Profit.MinimumsFor = function() return 500, 10 end
+ns.Profit.DISENCHANTING = "Disenchanting"
+ns.Profit.DisenchantMinimums = function()
+    local own = ownMinimums.Disenchanting or {}
+    return own.profit or 500, own.margin or 10, (own.profit or own.margin) ~= nil
+end
+ns.Auctions.StockProfessions = function() return { "Alchemy", "Cooking" } end
+ns.Auctions.ProfessionLabel = function(_, name) return name end
+ns.Auctions.GetProfessionLimit = function() return nil end
+ns.Auctions.SetProfessionLimit = noop
+settings.minProfit, settings.minMarginPercent = 500, 10
+UI.tabs.settings.refresh()
+
+local alchemyBoxes = {}
+for _, box in ipairs(made.CreateNumberBox) do
+    local label = box:GetParent().strings[1]
+    if label and label.text == "Alchemy" then alchemyBoxes[#alchemyBoxes + 1] = box end
+end
+-- The Queue page's Keep in Stock by Profession row is named Alchemy too.
+check("Alchemy gets a profit box and a margin box (and its stock box)", #alchemyBoxes, 3)
+local alchemyProfit, alchemyMargin = alchemyBoxes[2], alchemyBoxes[3]
+if alchemyProfit then
+    check("an empty profit box shows the usual 5 silver", alchemyProfit.editBox.text, "")
+    alchemyProfit.editBox:SetFocus()
+    alchemyProfit.editBox:SetText("1")
+    alchemyProfit.editBox.scripts.OnEnterPressed(alchemyProfit.editBox)
+    check("typing 1 saves 1 silver for Alchemy", ownMinimums.Alchemy and ownMinimums.Alchemy.profit, 100)
+    alchemyMargin.editBox:SetFocus()
+    alchemyMargin.editBox:SetText("0")
+    alchemyMargin.editBox.scripts.OnEnterPressed(alchemyMargin.editBox)
+    check("a margin of 0 is kept, not cleared", ownMinimums.Alchemy.margin, 0)
+    UI.tabs.settings.refresh()
+    check("the redraw shows Alchemy's 1", alchemyProfit.editBox.text, "1")
+    local clear
+    for _, button in ipairs(allButtons) do
+        if button:GetParent() == alchemyProfit:GetParent() then clear = button end
+    end
+    check("an x shows on a row with its own numbers", clear ~= nil, true)
+end
+
+-- The Disenchanting row (2026-11-22): always listed, saved under its name,
+-- and its tip talks about buying to disenchant, not crafts.
+local deBoxes = {}
+for _, box in ipairs(made.CreateNumberBox) do
+    local label = box:GetParent().strings[1]
+    if label and label.text == "Disenchanting" then deBoxes[#deBoxes + 1] = box end
+end
+check("Disenchanting gets a profit box and a margin box", #deBoxes, 2)
+if deBoxes[1] then
+    deBoxes[1].editBox:SetFocus()
+    deBoxes[1].editBox:SetText("3")
+    deBoxes[1].editBox.scripts.OnEnterPressed(deBoxes[1].editBox)
+    check("typing 3 saves 3 silver for Disenchanting", ownMinimums.Disenchanting
+        and ownMinimums.Disenchanting.profit, 300)
+    local deRow = deBoxes[1]:GetParent()
+    deRow.scripts.OnEnter(deRow)
+    check("its tip names the row", GameTooltip.lines[1], "Disenchanting")
+    check("and says what it hides", (GameTooltip.lines[2] or ""):find("buy and disenchant", 1, true) ~= nil
+        and (GameTooltip.lines[2] or ""):find("3s", 1, true) ~= nil, true)
+    deRow.scripts.OnLeave(deRow)
+    ownMinimums.Disenchanting = nil
+    UI.tabs.settings.refresh()
+end
+
 -- Pages (2026-10-08): the settings sit on category pages picked along the
 -- top, with what each does in a tooltip until Show descriptions is ticked.
 

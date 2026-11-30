@@ -207,6 +207,7 @@ local function GetMerchantItemID(index, info)
 
     return nil, "unresolved"
 end
+Vendor.GetMerchantItemID = GetMerchantItemID
 
 -- Era has no C_MerchantFrame.GetItemInfo, only the classic call, whose
 -- returns are laid into the same shape here.
@@ -227,6 +228,22 @@ local function MerchantItemInfo(index)
 end
 Vendor.MerchantItemInfo = MerchantItemInfo
 
+-- The game's item class for recipes.
+local CLASS_RECIPE = 9
+
+--- A recipe a merchant sells, for the recipe wishlist's note and Buy:
+--- { gold } or nil. Era's vendors sell recipes for gold only.
+function Vendor.RecipeOffer(index, info, itemID)
+    if not itemID then return nil end
+    local get = Util.HasFunction("C_Item.GetItemInfoInstant") and C_Item.GetItemInfoInstant
+        or rawget(_G, "GetItemInfoInstant")
+    if type(get) ~= "function" then return nil end
+    local ok, _, _, _, _, _, classID = pcall(get, itemID)
+    if not ok or classID ~= CLASS_RECIPE then return nil end
+    local price = info and tonumber(info.price) or 0
+    return { gold = price > 0 and price or nil }
+end
+
 function Vendor:Scan()
     if not (Util.HasFunction("C_MerchantFrame.GetItemInfo") or Util.HasFunction("GetMerchantItemInfo")) then
         return 0
@@ -235,6 +252,8 @@ function Vendor:Scan()
     -- Rebuilt every scan: merchant slot indices are only valid for the vendor
     -- currently open.
     self.merchantItems = {}
+    -- Every recipe it sells, for the recipe wishlist.
+    self.merchantRecipes = {}
 
     local countOk, numItems
     if Util.HasFunction("GetMerchantNumItems") then
@@ -251,6 +270,16 @@ function Vendor:Scan()
 
     for index = 1, numItems do
         local info = MerchantItemInfo(index)
+
+        if info then
+            local recipeID = GetMerchantItemID(index, info)
+            local offered, offer = pcall(Vendor.RecipeOffer, index, info, recipeID)
+            if offered and offer then
+                -- Its place in the list, for the wishlist card's Buy (Logic/Wishlist.lua).
+                offer.index = index
+                self.merchantRecipes[recipeID] = offer
+            end
+        end
 
         if info and type(info.price) == "number" and info.price > 0 then
             local itemID, method = GetMerchantItemID(index, info)
