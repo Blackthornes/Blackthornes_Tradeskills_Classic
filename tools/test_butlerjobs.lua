@@ -59,8 +59,14 @@ ns.Queue = {
     return list
   end,
   HeldBy = function(_, key, itemID) return (held[key] or {})[itemID] or 0 end,
+  -- As Logic/Queue.lua's: a side never saved does not stop it.
   CanMail = function(_, from, to)
-    return ns.db.characters[from].faction == ns.db.characters[to].faction
+    if from == to then return true end
+    local a, b = ns.db.characters[from], ns.db.characters[to]
+    if not (a and b) then return false end
+    if a.realm and b.realm and a.realm ~= b.realm then return false end
+    if a.faction and b.faction and a.faction ~= b.faction then return false end
+    return true
   end,
 }
 local owed = { [WITHER] = { [ANA] = { [2319] = 5 } } }
@@ -336,6 +342,88 @@ check("another character's craft has none", craftOf(jobs[2], 10).slots, nil)
 setting = false
 jobs = Butler:Jobs()
 check("none with the setting off", craftOf(jobs[1], 11).slots, nil)
+
+print("\none character's materials are never asked for twice")
+-- A player was told to mail copper bars they didn't have, round four
+-- characters (2026-11-30): each short craft asked the same holder for all
+-- it had, and the holder's own craft for none.
+local DEE, EVE, NOSIDE = "Player-5", "Player-6", "Player-7"
+ns.db.characters[DEE] = { name = "Dee", surname = "Tanner", realm = "R", faction = "Alliance",
+  inventory = { [2318] = 40 } }
+ns.db.characters[EVE] = { name = "Eve", surname = "Smith", realm = "R", faction = "Alliance" }
+local savedQueue, savedHeld, savedOwed = {}, held, owed
+for i, entry in ipairs(queue) do savedQueue[i] = entry end
+local savedDeliveries = ns.QueueMail.GetDeliveries
+ns.QueueMail.GetDeliveries = function() return {} end
+owed = {}
+local function setQueue(list)
+  for i = #queue, 1, -1 do queue[i] = nil end
+  for i, entry in ipairs(list) do queue[i] = entry end
+end
+local function mailed(from, itemID)
+  local total, letters = 0, 0
+  for _, job in ipairs(Butler:Jobs()) do
+    if job.key == from then
+      for _, step in ipairs(job.steps) do
+        for _, item in ipairs(step.kind == "mail" and step.items or {}) do
+          if item.itemID == itemID then total, letters = total + item.count, letters + 1 end
+        end
+      end
+    end
+  end
+  return total, letters
+end
+setQueue({
+  { recipeID = 10, quantity = 10, crafter = WITHER },
+  { recipeID = 10, quantity = 10, crafter = EVE },
+  { recipeID = 10, quantity = 10, crafter = DEE },
+})
+held = { [DEE] = { [2318] = 40 } }
+check("its own craft uses all 40: it mails none", (mailed(DEE, 2318)), 0)
+setQueue({
+  { recipeID = 10, quantity = 10, crafter = WITHER },
+  { recipeID = 10, quantity = 10, crafter = EVE },
+})
+ns.db.characters[DEE].inventory = { [2318] = 60 }
+held = { [DEE] = { [2318] = 60 } }
+local total, letters = mailed(DEE, 2318)
+check("two crafters short: never more than it holds", total, 60)
+check("in a letter to each", letters, 2)
+ns.db.characters[DEE].inventory = { [2318] = 100 }
+check("with plenty, 40 to each", (mailed(DEE, 2318)), 80)
+
+print("\nthe character playing keeps what its own crafts use")
+setQueue({
+  { recipeID = 10, quantity = 10, crafter = WITHER },
+  { recipeID = 10, quantity = 5, crafter = ANA },
+})
+ns.db.characters[DEE] = nil
+held = {}
+ns.Inventory = {
+  GetBagCount = function(_, itemID) if itemID == 2318 then return 30 end return 0 end,
+  GetBankCount = function(_, itemID) if itemID == 2318 then return 20 end return 0 end,
+}
+local mine = Butler:Jobs()[1]
+local sent
+for _, step in ipairs(mine.steps) do
+  if step.kind == "mail" then sent = step.items[1] end
+end
+check("its 20 for its own craft stay: 30 go", sent and sent.count, 30)
+check("its own craft takes the bank, so none from there", sent and sent.bank, nil)
+ns.Inventory = nil
+
+print("\na character whose side was never saved mails nothing")
+setQueue({ { recipeID = 10, quantity = 10, crafter = WITHER } })
+ns.db.characters[NOSIDE] = { name = "Nos", surname = "Ide", realm = "R", inventory = { [2318] = 40 } }
+check("never asked to mail across sides", (mailed(NOSIDE, 2318)), 0)
+ns.db.characters[NOSIDE] = nil
+ns.db.characters[EVE] = nil
+owed = { [WITHER] = { [CY] = { [2319] = 5 } } }
+check("crafts owed to the other side are never mailed", (mailed(WITHER, 2319)), 0)
+
+setQueue(savedQueue)
+held, owed = savedHeld, savedOwed
+ns.QueueMail.GetDeliveries = savedDeliveries
 
 ns.Crafting.GetReadiness = function() error("boom") end
 check("never raises", (Butler:Craft(11)), false)

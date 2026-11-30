@@ -1391,16 +1391,37 @@ end
 -- them are in its bags; or nil. Only a character that can mail the
 -- crafter (the same realm and side): an Alliance alt holding more must not
 -- hide the Horde one that can send it (2026-11-27).
-local function Holder(records, crafterKey, itemID, Playing, selfKey)
+--
+-- `Held(key, itemID)` says how many of a character's own it must keep:
+-- what its own queued crafts use and what it was already asked to mail
+-- for another craft. Only the rest counts, so one character is never
+-- asked to mail the same bars to two crafters, or the bars its own craft
+-- needs (a player was sent around four characters with copper bars they
+-- didn't have, 2026-11-30). And both must have their side on record: a
+-- character whose side was never saved is not one to mail from.
+local function KnownSide(records, a, b)
+    local from, to = records[a], records[b]
+    if type(from) ~= "table" or type(to) ~= "table" then return false end
+    if a == b then return true end
+    local SameText = ns.Characters and ns.Characters.SameText
+    if not SameText then return true end
+    return SameText(from.faction, to.faction) == true
+end
+Butler.KnownSide = KnownSide
+
+local function Holder(records, crafterKey, itemID, Playing, selfKey, Held)
     local bestKey, bestCount = nil, 0
     local queue = ns.Queue
+    Held = Held or function() return 0 end
     for key, record in pairs(records) do
         if key ~= crafterKey and type(record) == "table" and not record.linkedFrom and not Playing(key)
-            and not Butler.Stale(record)
+            and not Butler.Stale(record) and KnownSide(records, key, crafterKey)
             and not (queue and queue.CanMail and not queue:CanMail(key, crafterKey)) then
             local count = 0
             if type(record.inventory) == "table" then count = count + (tonumber(record.inventory[itemID]) or 0) end
             if type(record.bank) == "table" then count = count + (tonumber(record.bank[itemID]) or 0) end
+            -- An old record of the crafter itself is the crafter's own.
+            if not SameCharacter(records, key, crafterKey) then count = math.max(0, count - Held(key, itemID)) end
             if count > bestCount or (count == bestCount and count > 0 and tostring(key) < tostring(bestKey)) then
                 bestKey, bestCount = key, count
             end
@@ -1408,11 +1429,16 @@ local function Holder(records, crafterKey, itemID, Playing, selfKey)
     end
     local inventory = ns.Inventory
     if selfKey and not Playing(crafterKey) and inventory and inventory.GetBagCount
+        and KnownSide(records, selfKey, crafterKey)
         and not (queue and queue.CanMail and not queue:CanMail(selfKey, crafterKey)) then
         local bags = inventory:GetBagCount(itemID) or 0
         local bank = inventory.GetBankCount and inventory:GetBankCount(itemID) or 0
         -- What it keeps on this character is never mailed away for a craft.
         if ns.KeepHere and ns.KeepHere.Spare then bags, bank = ns.KeepHere:Spare(itemID, bags, bank, 0) end
+        -- Its own crafts and what it already mails take the bank first.
+        local held = Held(selfKey, itemID)
+        bags = math.max(0, bags - math.max(0, held - bank))
+        bank = math.max(0, bank - held)
         if bags + bank > 0 and bags + bank >= bestCount then
             return selfKey, bags + bank, bags
         end
@@ -1551,6 +1577,15 @@ local function Jobs()
     -- owner, 2026-10-11: a sub-craft whose materials are on hand goes to
     -- the top). An old name-realm record of the crafter itself counts as
     -- the crafter's own.
+    -- What each character must keep: its own crafts' materials, then what
+    -- it was already asked to mail here (Holder's `Held`).
+    local given = {}
+    local function Held(characterKey, itemID)
+        local job = byKey[Playing(characterKey) and selfKey or characterKey]
+        local own = job and job.wants and job.wants[itemID] or 0
+        local sent = given[characterKey] and given[characterKey][itemID] or 0
+        return own + sent
+    end
     local blocked, counted = {}, {}
     for _, job in pairs(byKey) do
         if not counted[job] then
@@ -1568,7 +1603,7 @@ local function Jobs()
         local job, step = item.job, item.step
         local still = {}
         for _, need in ipairs(step.missing) do
-            local holderKey, holderCount, inBags = Holder(records, job.key, need.itemID, Playing, selfKey)
+            local holderKey, holderCount, inBags = Holder(records, job.key, need.itemID, Playing, selfKey, Held)
             if holderKey and SameCharacter(records, holderKey, job.key) then
                 need.count = need.count - holderCount
                 if need.count > 0 then still[#still + 1] = need end
@@ -1577,6 +1612,8 @@ local function Jobs()
                 local holder = holderKey and queue:CanMail(holderKey, job.key) and Job(holderKey)
                 if holder then
                     local count = math.min(holderCount, need.count)
+                    given[holderKey] = given[holderKey] or {}
+                    given[holderKey][need.itemID] = (given[holderKey][need.itemID] or 0) + count
                     need.from = holder.name
                     local to = job.name
                     local letter
@@ -1642,8 +1679,10 @@ local function Jobs()
                 for _, toKey in ipairs(targets) do
                     local items = ItemList(owed[toKey])
                     -- Never a mail to itself, under any record of it.
+                    -- And only to one it can mail: the same realm and side.
                     local job = #items > 0 and not SameCharacter(records, fromKey, toKey)
-                        and not (Playing(toKey) and Playing(fromKey)) and Job(fromKey)
+                        and not (Playing(toKey) and Playing(fromKey))
+                        and queue:CanMail(fromKey, toKey) and Job(fromKey)
                     if job then
                         job.steps[#job.steps + 1] = { kind = "mail", to = FullName(toKey),
                             items = items, crafts = true }
