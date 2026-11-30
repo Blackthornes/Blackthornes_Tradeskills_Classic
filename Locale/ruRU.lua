@@ -3990,6 +3990,7 @@ L["Cheapest Listing"] = "Самый дешёвый лот"
 L["Average Price"] = "Средняя цена"
 L["Cheapest Listing matches the lowest price up now. Average Price lists at what it usually sells for in your scans. When others ask more, it lists at their price. Others selling for less sell first."] = "Самый дешёвый лот ставит самую низкую цену, что есть сейчас. Средняя цена ставит обычную цену из твоих сканов. Если другие просят больше, ставит их цену. Кто продаёт дешевле, продаёт первым."
 L["Average price from your scans"] = "Средняя цена из твоих сканов"
+L["You have one listed for less, so it matches yours"] = "У тебя уже выставлен такой дешевле, поэтому цена как у твоего"
 
 -- Price By: on the Disenchanting tab (2026-11-29)
 L["Price By:"] = "Цена по:"

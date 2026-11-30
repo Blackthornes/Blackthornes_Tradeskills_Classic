@@ -153,7 +153,8 @@ end
 -- @return price, basis, why, uncertain  -- basis is "undercut", "match",
 --   "market", "derived", "uncontested", "mine", "floor", "list" (raised to
 --   its list's Lowest Price), "highest" (lowered to the Highest the player
---   set), "overcut" or "average" (List At: Average Price), and nil price when there is
+--   set), "overcut", "average" (List At: Average Price) or "yours" (held
+--   down to your own cheapest listing, see YourCheapest), and nil price when there is
 --   nothing to go on. "derived" (never scanned) and "uncontested" (scanned,
 --   but every listing is yours) are both the material-value figure from
 --   DeriveFromMaterials above, and are the two bases that are not evidence
@@ -219,7 +220,8 @@ function Profit:ChoosePostPrice(itemID, knownCost, link, forSale)
         -- When Cheaper, Wait: others are selling for less, so it stays in
         -- the bags. Only while others really are: a price worked out from
         -- the materials, or one where every listing is yours, is no rival.
-        local waits = wait and price and basis ~= "derived" and basis ~= "uncontested" or nil
+        local waits = wait and price and basis ~= "derived" and basis ~= "uncontested"
+            and basis ~= "yours" or nil
         if listName then
             return floor, "list", L.Format("Following your %s list.", listName), status == nil, waits
         end
@@ -244,9 +246,36 @@ local MATCH_BY_CHOICE = L["your Undercut By is set to 0c, so it matches the chea
 function Profit:ChooseMarketPostPrice(itemID, knownCost, link, forSale)
     local price, basis, why, uncertain = self:ChooseRivalPostPrice(itemID, knownCost, link)
     if not forSale then return price, basis, why, uncertain end
+    local yours = self:YourCheapest(itemID, link, price, basis)
+    if yours then price, basis, why = yours, "yours", Profit.YOURS_WHY end
     local least, leastWhy = self:MinimumProfitPrice(itemID, price, basis)
     if least then return least, "minprofit", leastWhy, uncertain end
     return price, basis, why, uncertain
+end
+
+-- A player's report (2026-11-30, the owner said build it): a writ they had
+-- listed at 5g, then dropped to 75s, was still offered at 5g. Their own
+-- auctions are left out of the price to undercut, so with only theirs up it
+-- fell back on the usual price, which their old 5g listings had set (and a
+-- drop that big waits for three scans to agree). With others selling at
+-- 1g 50s it matched them, a copper over their own 1g 49s 99c. So a new
+-- listing never goes above your own cheapest one up now: it would only wait
+-- behind it. Only when listing from the bags, only where the book set the
+-- price (List At: Average Price and Overcutting are left alone, they list
+-- higher on purpose), and not for a random suffix, whose own copies are not
+-- told apart. Your Prices tab price, list rules and Post at Minimum Profit
+-- still come after this.
+Profit.YOURS_WHY = L["You have one listed for less, so it matches yours"]
+local HELD_TO_YOURS = { market = true, uncontested = true, match = true, undercut = true }
+
+--- Your own cheapest listing when the price would go above it, else nil.
+function Profit:YourCheapest(itemID, link, price, basis)
+    if not price or not HELD_TO_YOURS[basis] then return nil end
+    if link and ns.Prices.SuffixOf and ns.Prices.SuffixOf(link) then return nil end
+    local record = ns.Prices.Get and ns.Prices:Get(itemID)
+    local own = type(record) == "table" and tonumber(record.ownMin)
+    if not own or own <= 0 or own >= price then return nil end
+    return math.max(1, math.floor(own))
 end
 
 --------------------------------------------------------------------------------
@@ -401,7 +430,7 @@ end
 -- Only for listing what is already in the bags (the owner, 2026-11-17):
 -- the Profit tab, Queue, Level Up and the other craft lists keep the
 -- market's price, so turning it on never makes every craft look worth it.
-Profit.RIVAL_BASES = { match = true, undercut = true, overcut = true, average = true }
+Profit.RIVAL_BASES = { match = true, undercut = true, overcut = true, average = true, yours = true }
 
 function Profit:PostAtMinimumProfit()
     return ns.Config:Get("postAtMinProfit") == true

@@ -3986,6 +3986,7 @@ L["Cheapest Listing"] = "最低挂单"
 L["Average Price"] = "平均价格"
 L["Cheapest Listing matches the lowest price up now. Average Price lists at what it usually sells for in your scans. When others ask more, it lists at their price. Others selling for less sell first."] = "最低挂单按当前最低价上架。平均价格按你扫描中的常见售价上架。别人要价更高时，按他们的价格上架。卖得更便宜的会先卖出。"
 L["Average price from your scans"] = "来自你扫描的平均价格"
+L["You have one listed for less, so it matches yours"] = "你已有一个更便宜的在售，所以按你的价格上架"
 
 -- Price By: on the Disenchanting tab (2026-11-29)
 L["Price By:"] = "定价依据："

@@ -3989,6 +3989,7 @@ L["Cheapest Listing"] = "Offre la moins chère"
 L["Average Price"] = "Prix moyen"
 L["Cheapest Listing matches the lowest price up now. Average Price lists at what it usually sells for in your scans. When others ask more, it lists at their price. Others selling for less sell first."] = "Offre la moins chère prend le prix le plus bas en vente. Prix moyen met en vente au prix habituel de tes scans. Si d'autres demandent plus, il prend leur prix. Ceux qui vendent moins cher vendent en premier."
 L["Average price from your scans"] = "Prix moyen de tes scans"
+L["You have one listed for less, so it matches yours"] = "Tu en as déjà un en vente moins cher, alors il s’aligne sur le tien"
 
 -- Price By: on the Disenchanting tab (2026-11-29)
 L["Price By:"] = "Prix selon :"
