@@ -1968,13 +1968,14 @@ local function ShowProfessionHidden(hidden)
     return true
 end
 
-local function BuildList()
+--- What the list asks the ranking for.
+local function RankOptions()
     local key = OrderKey()
     if key ~= state.orderKey then
         state.orderKey, state.heldOrder = key, nil
     end
 
-    local ranked = ns.Profit:GetRanked({
+    return {
         accountWide = state.accountWide,
         ignorePostLimit = state.ignorePostLimit,
         sortBy = state.sortBy,
@@ -1983,8 +1984,11 @@ local function BuildList()
         skillLineID = state.profession,
         method = Method(),
         keepOrder = state.heldOrder,
-    })
+    }
+end
 
+--- The ranking narrowed to the search, its order held for the next redraw.
+local function Narrow(ranked)
     if state.search ~= "" then
         local needle = state.search:lower()
         local filtered = {}
@@ -2005,6 +2009,92 @@ local function BuildList()
     return ranked
 end
 
+-- The last ranking worked out, before the search narrowed it, with what it
+-- was worked out from. Typing in the search box narrows this instead of
+-- analysing every recipe again on each key (SearchChanged).
+local kept = nil
+
+--- Everything but the search that the ranking is made from.
+local function RankedFrom()
+    return table.concat({ tostring(state.accountWide), tostring(state.ignorePostLimit),
+        tostring(state.sortBy), tostring(state.craftableOnly),
+        tostring(state.includeUnpriceable), tostring(state.profession), tostring(Method()),
+        tostring(ns.Prices and ns.Prices.changes), tostring(ns.Inventory and ns.Inventory.changes),
+        tostring(ns.Config and ns.Config.changes) }, "|")
+end
+
+local function Keep(ranked, from)
+    local copy = {}
+    for index, analysis in ipairs(ranked) do copy[index] = analysis end
+    kept = { results = copy, from = from }
+    return ranked
+end
+
+local function BuildList()
+    local from = RankedFrom()
+    return Narrow(Keep(ns.Profit:GetRanked(RankOptions()), from))
+end
+
+-- Picking the tab analysed every recipe in one frame, a stall with a few
+-- hundred recipes and a long one with every character's (the owner's
+-- report, 2026-11-21, swapping tabs at the auction house). When the tab is
+-- picked the list now keeps the rows it had and the ranking runs a few
+-- recipes a frame (Profit:BeginRanked, RankOne, FinishRanked: the same
+-- steps GetRanked takes), then the list is drawn from it. Any other
+-- refresh (a click, a price, the bags) still answers at once and drops a
+-- ranking under way. The first draw is at once too, so the list never
+-- opens empty.
+local SLICE_MS = 4
+local spreadNext = false
+local ranking = nil
+-- Still on this tab's My Crafts view; set once the views are made.
+local StillShowing = function() return true end
+
+local function StopRanking()
+    local worker = ranking
+    ranking = nil
+    if worker then worker:Cancel() end
+end
+
+local Draw
+
+--- Rank across frames, then draw. False when it must be done at once.
+local function RankInSlices()
+    if not (state.drawn and Util and type(Util.NewWorker) == "function"
+        and ns.Profit.BeginRanked and ns.Profit.RankOne and ns.Profit.FinishRanked) then
+        return false
+    end
+
+    local steps = ns.Profit:BeginRanked(RankOptions())
+    local from = RankedFrom()
+    local worker
+    worker = Util.NewWorker({
+        budgetMs = SLICE_MS,
+        onItem = function(item)
+            if ranking ~= worker then return end
+            -- Another tab or view was picked, or the window shut: the next
+            -- time this one shows it ranks afresh.
+            if not StillShowing() then
+                StopRanking()
+                return
+            end
+            ns.Profit:RankOne(steps, item)
+        end,
+        onDone = function()
+            if ranking ~= worker then return end
+            ranking = nil
+            if not StillShowing() then return end
+            -- Kept only when nothing moved while it was worked out.
+            local ranked = ns.Profit:FinishRanked(steps)
+            if from == RankedFrom() then Keep(ranked, from) else kept = nil end
+            Draw(Narrow(ranked))
+        end,
+    })
+    ranking = worker
+    worker:Start(steps.items)
+    return true
+end
+
 local function Refresh()
     if not widgets.list then return end
 
@@ -2020,7 +2110,29 @@ local function Refresh()
         state.shownMethod = method
     end
 
-    local data = BuildList()
+    StopRanking()
+    local spread = spreadNext
+    spreadNext = false
+    if spread and RankInSlices() then return end
+
+    Draw(BuildList())
+end
+
+--- The search box changed: narrow the ranking already worked out. Rows
+--- held in place past the listing limit leave, as a fresh ranking would
+--- have them (Profit:RankAgain). Anything else changed too, or no ranking
+--- is kept, and it is all worked out afresh.
+local function SearchChanged()
+    local last = kept
+    if not (widgets.list and last and not ranking and ns.Profit.RankAgain
+        and last.from == RankedFrom()) then
+        return Refresh()
+    end
+    Draw(Narrow(ns.Profit:RankAgain(last.results, RankOptions())))
+end
+
+function Draw(data)
+    state.drawn = true
 
     -- A clicked heading's order over the ranking's.
     if widgets.sorter then data = widgets.sorter:Sort(data) end
@@ -2067,7 +2179,8 @@ local function Refresh()
             -- "Nothing matches these filters" is true and useless. A threshold
             -- set once and forgotten now survives logout, so the message says
             -- which one is doing the hiding and what it would take to see them.
-            local hidden = ns.Profit:GetRanked({
+            -- Not for a search that matched nothing: its words need no ranking.
+            local hidden = state.search ~= "" and {} or ns.Profit:GetRanked({
                 accountWide = state.accountWide,
                 ignorePostLimit = state.ignorePostLimit,
                 craftableOnly = state.craftableOnly,
@@ -2247,7 +2360,7 @@ local function BuildCrafts(container)
 
     local search = Widgets.CreateSearchBox(toolbar, L["Search crafts"], function(text)
         state.search = text or ""
-        Refresh()
+        SearchChanged()
     end)
     search:SetPoint("LEFT", method, "RIGHT", 8, 0)
     search:SetWidth(Widgets.SEARCH_WIDTH)
@@ -2545,6 +2658,20 @@ local function OnShow()
     RefreshProfessionOptions()
 end
 
+StillShowing = function()
+    if UI.activeTab ~= "profit" then return false end
+    if switch and switch.view ~= "crafts" then return false end
+    return not (UI.window and UI.window.IsShown) or UI.window:IsShown() == true
+end
+
+--- The tab was picked (UI:SelectTab): My Crafts ranks a few recipes a frame.
+local function RefreshPicked()
+    spreadNext = true
+    local ok, err = pcall(RefreshView)
+    spreadNext = false
+    if not ok then error(err, 0) end
+end
+
 --- /bts recipes and the Settings button: the window, on this tab, on
 --- Recipes to learn, optionally on one profession.
 ns.ProfitTab = {
@@ -2569,5 +2696,6 @@ UI:RegisterTab({
     order = 1,
     build = Build,
     refresh = RefreshView,
+    refreshPicked = RefreshPicked,
     onShow = OnShow,
 })

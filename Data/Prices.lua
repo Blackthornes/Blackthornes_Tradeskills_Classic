@@ -803,6 +803,45 @@ function Prices:ListedCounts(itemID, price)
     return Prices.CountAtOrBelow(record, price), total
 end
 
+--- Equipment's auction house upgrades (the owner said build it,
+--- 2026-11-26): what was listed at this realm and side's recent scans, read
+--- only, so Equipment never scans on its own. Each item seen listed within
+--- `staleAfterSeconds` (48 hours): { price = the cheapest posting, count =
+--- how many were up, seen = when, rolls = { { link, price, count } } for
+--- random suffixes with a link of their own }. Second: when the last scan
+--- was (GetLastScan), or nil before any.
+-- Keep stable: Equipment's Logic/AuctionGear.lua reads it inside a pcall.
+function Prices:OnSale()
+    local out = {}
+    local last = self:GetLastScan()
+    if not last then return out, nil end
+    local keep = ns.Config and ns.Config.Get and ns.Config:Get("staleAfterSeconds") or 172800
+    local oldest = time() - keep
+    for itemID, record in pairs(self:GetTable()) do
+        if type(itemID) == "number" and type(record) == "table" and (tonumber(record.seen) or 0) >= oldest
+            and (tonumber(record.quantity) or 0) > 0 then
+            local price = Prices.LowestListed(record) or record.ignoredLow
+            if price then
+                local entry = { price = price, count = record.quantity, seen = record.seen }
+                if type(record.suffixes) == "table" then
+                    for suffix, roll in pairs(record.suffixes) do
+                        local cost = type(roll) == "table" and (tonumber(roll.min) or tonumber(roll.rival))
+                        if cost and (tonumber(roll.seen) or 0) >= oldest and (tonumber(roll.quantity) or 1) > 0 then
+                            local link = Prices.SuffixLink and Prices.SuffixLink(itemID, suffix)
+                            if link then
+                                entry.rolls = entry.rolls or {}
+                                entry.rolls[#entry.rolls + 1] = { link = link, price = cost, count = roll.quantity }
+                            end
+                        end
+                    end
+                end
+                out[itemID] = entry
+            end
+        end
+    end
+    return out, last
+end
+
 --- Best estimate of what one unit is worth.
 --
 -- `which` is one of:
@@ -1637,6 +1676,10 @@ function Prices:SetFavourite(itemID, on, name)
         ns.db.favouritePrices[itemID] = nil
     end
 
+    -- A list kept until the prices change (the Prices tab's) shows a
+    -- starred item with no price, so a star counts as a change.
+    self:Touch(itemID)
+
     -- A starred item keeps an hour by hour price history from the next scan.
     if ns.PriceHistory then ns.PriceHistory:Retrack() end
 end
@@ -1801,6 +1844,8 @@ function Prices:Prune()
 
     if removed > 0 then
         ns.Debug(("removed %d old price(s)"):format(removed))
+        -- No one item: lists kept until the prices change build again.
+        self:Touch()
     end
     return removed
 end
@@ -1842,6 +1887,7 @@ function Prices:Scrub()
     end
 
     if dropped > 0 or cleared > 0 then
+        self:Touch()
         ns.Warn(L.Format("removed %d price(s) and %d figure(s) above %s, more than anyone could pay",
             dropped, cleared, Util.FormatMoney(MAX_CREDIBLE_COPPER, { noColor = true, short = true })))
     end

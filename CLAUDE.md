@@ -78,8 +78,13 @@ Forever addon. So:
   (`sharedChatNotice`, off unless ticked), the other account's prices on
   the tooltip, Road to 300's fixes, Stop At and skips, Queue Sort By
   (`queueSortBy`), the Queue Done Sound (`queueDoneSound`, off unless
-  ticked), the Price History button on the Sell list and more; see `docs/FOREVER_SYNC.md`
-  for what was taken and left out. Never rename the new saved keys.
+  ticked), the Price History button on the Sell list, the speed fixes
+  for picking a tab and more, and for the sisters `Butler:Holdings()`'s
+  `auctions` and `auctionsAt`, `Butler:MakersOf(item)`,
+  `Butler:Disenchanter()`, `Butler:SetDisenchanter(name)` (never the
+  character playing) and `Prices:OnSale()`; keep those stable. See
+  `docs/FOREVER_SYNC.md` for what was taken and left out. Never rename the
+  new saved keys.
 - Calls to the other Blackthornes addons stay inside a pcall, and
   Tradeskills works on its own without them.
 - Not yet seen in an Era client. Read client calls in a pcall as everywhere
