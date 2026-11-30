@@ -11,6 +11,9 @@
 --   2. The shopping list counts kept cores in the bank as had, and sends
 --      you to the bank for them; no sub-craft is queued for them.
 --   3. KeepHere:ForCrafts holds nothing back, in the bags, bank or mail.
+--   4. With "Keep Kept Items Out of Crafts:" on (the owner, 2026-11-30),
+--      the queue counts only what is past the keep, and Butler's switch,
+--      set last, wins over this one's.
 
 
 local function noop() end
@@ -95,6 +98,7 @@ local function Reset()
     bags, bank, mail = {}, {}, {}
     ns.db.queue = {}
     ns.db.keepOnCharacter = nil
+    ns.db.keepOutOfCrafts, ns.db.keepOutOfCraftsAt = nil, nil
     _G.BlackthornesButler = nil
 end
 
@@ -173,6 +177,36 @@ do
     b, k = KeepHere:Spare(FIRE, 12, 3, 0)
     check("mailing away still keeps the bags", b, 0)
     check("and the bank", k, 0)
+end
+
+print("")
+print("Keep Kept Items Out of Crafts")
+do
+    Reset()
+    bags[FIRE] = 12
+    KeepHere:Set(FIRE, 10)
+    check("off by default", KeepHere:OutOfCrafts(), false)
+    Queue:Add(CLOAK_RECIPE, 1)
+    check("off: all 12 count", Line(FIRE).have, 12)
+    KeepHere:SetOutOfCrafts(true)
+    check("on: saved on", ns.db.keepOutOfCrafts, true)
+    local line = Line(FIRE)
+    check("on: only the 2 past the keep count", line.have, 2)
+    check("on: 2 more to get", line.shortfall, 2)
+    local b, k, m = KeepHere:ForCrafts(FIRE, 12, 3, 2)
+    check("on: the bank's keep goes first", k, 0)
+    check("then the bags", b, 5)
+    check("the mail is left alone", m, 2)
+
+    -- Butler's switch set later wins; this one set later wins back.
+    local at = ns.db.keepOutOfCraftsAt
+    _G.BlackthornesButler = { KeepHere = { OutOfCraftsSaved = function() return false, at + 5 end } }
+    check("Butler turned it off later: off", KeepHere:OutOfCrafts(), false)
+    KeepHere:SetOutOfCrafts(true)
+    check("turned on here after that: on", KeepHere:OutOfCrafts(), true)
+    _G.BlackthornesButler = { KeepHere = { OutOfCraftsSaved = function() error("boom") end } }
+    check("Butler raising is skipped", KeepHere:OutOfCrafts(), true)
+    check("this addon's switch is read by Butler", (KeepHere:OutOfCraftsSaved()), true)
 end
 
 _G.BlackthornesButler = nil

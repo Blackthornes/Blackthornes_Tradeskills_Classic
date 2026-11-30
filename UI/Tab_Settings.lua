@@ -812,6 +812,16 @@ local function Build(outer)
     end, true)
     widgets.altCrafts:SetPoint("TOPLEFT", CONTROL_X, -2)
 
+    local outOfCraftsRow = CreateRow(pages.queue, 1, L["Keep Kept Items Out of Crafts:"],
+        L["Your queue won't use what you keep on this character."])
+
+    widgets.keepOutOfCrafts = Widgets.CreateCheckbox(outOfCraftsRow, L["On"], function(checked)
+        if ns.KeepHere then ns.KeepHere:SetOutOfCrafts(checked) end
+        if ns.Queue and ns.Queue.Notify then ns.Queue:Notify() end
+        UI:RefreshActiveTab()
+    end, false)
+    widgets.keepOutOfCrafts:SetPoint("TOPLEFT", CONTROL_X, -2)
+
     local followRow = CreateRow(pages.queue, 1, L["Goals Follow the Queue:"],
         L["With Farmer, goals from Set Goal change with the queue."])
 
@@ -3037,6 +3047,7 @@ local function Refresh()
     widgets.subCrafts:SetChecked(Config:Get("autoQueueSubCrafts") ~= false)
     widgets.freeSpaceFirst:SetChecked(Config:Get("craftFreesSpaceFirst") ~= false)
     widgets.altCrafts:SetChecked(Config:Get("suggestOtherCharacters") ~= false)
+    widgets.keepOutOfCrafts:SetChecked(ns.KeepHere and ns.KeepHere:OutOfCrafts() or false)
     widgets.followGoals:SetChecked(Config:Get("farmerGoalsFollowQueue") ~= false)
     widgets.shareQueue:SetChecked(Config:Get("queueAltCrafting") == true)
     widgets.queueMail:SetChecked(Config:Get("queueMailPanel") ~= false)

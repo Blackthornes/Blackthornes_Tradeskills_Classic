@@ -11,7 +11,17 @@
 --   _G.BlackthornesTS.KeepHere:Count(itemID)   -- how many to keep here, or nil
 --   _G.BlackthornesTS.KeepHere.IsAll(count)    -- true for Keep All
 --
+--   _G.BlackthornesTS.KeepHere:OutOfCraftsSaved() -- on, when it was set
+--
 -- Keep both stable; if one changes, change Butler's Logic/KeepHere.lua too.
+--
+-- "Keep Kept Items Out of Crafts:" (the owner, 2026-11-30, off by
+-- default): while on, this character's own crafts leave its keep alone,
+-- as mail to another character does (ForCrafts asks Spare). Off, the keep
+-- only stops an item leaving (2026-11-29). One switch for both addons:
+-- each saves its own `keepOutOfCrafts` and `keepOutOfCraftsAt` (account
+-- wide, never renamed) and reads the other's, the newest winning, so a
+-- switch flipped while the other addon was off still counts.
 --
 -- Saved account wide, by character GUID, never renamed:
 --   keepOnCharacter = { [GUID] = { [itemID] = count } }
@@ -111,14 +121,53 @@ function KeepHere:Spare(itemID, bags, bank, mail)
 end
 
 --- What of an item the character playing can use for its own crafts: all
---- of it, bags, bank and mail. The keep only stops an item leaving the
+--- of it, bags, bank and mail, unless "Keep Kept Items Out of Crafts:"
+--- is on, then what is past the keep. The keep only stops an item leaving the
 --- character (mail to another, the Sell list), never its own crafts (a
 --- player kept their 12 Elemental Fire and the list said to buy 4,
 --- 2026-11-29; the owner, the same day: the bank counts too). Mailing to
 --- another character asks Spare, which holds the keep. Returns the three
 --- counts.
 function KeepHere:ForCrafts(itemID, bags, bank, mail)
+    if self:OutOfCrafts() then return self:Spare(itemID, bags, bank, mail) end
     return math.max(0, tonumber(bags) or 0), math.max(0, tonumber(bank) or 0), math.max(0, tonumber(mail) or 0)
+end
+
+--- This addon's own "Keep Kept Items Out of Crafts:": on, and when it was
+--- set (0 for never). Butler reads it, read only.
+function KeepHere:OutOfCraftsSaved()
+    local db = ns.db
+    if type(db) ~= "table" then return false, 0 end
+    return db.keepOutOfCrafts == true, tonumber(db.keepOutOfCraftsAt) or 0
+end
+
+-- Butler's switch: on, and when it was set (0 for never or not loaded).
+local function ButlerOutOfCrafts()
+    local butler = _G.BlackthornesButler
+    local theirs = type(butler) == "table" and type(butler.KeepHere) == "table" and butler.KeepHere
+    if not (theirs and type(theirs.OutOfCraftsSaved) == "function") then return false, 0 end
+    local ok, on, at = pcall(theirs.OutOfCraftsSaved, theirs)
+    if not ok then return false, 0 end
+    return on == true, tonumber(at) or 0
+end
+
+--- True while kept items stay out of this character's crafts: this
+--- addon's switch or Butler's, whichever was set last.
+function KeepHere:OutOfCrafts()
+    local on, at = self:OutOfCraftsSaved()
+    local theirOn, theirAt = ButlerOutOfCrafts()
+    if theirAt > at then return theirOn end
+    return on
+end
+
+--- Turn "Keep Kept Items Out of Crafts:" on or off, for both addons.
+function KeepHere:SetOutOfCrafts(on)
+    if type(ns.db) ~= "table" then return end
+    local _, mine = self:OutOfCraftsSaved()
+    local _, theirs = ButlerOutOfCrafts()
+    ns.db.keepOutOfCrafts = on and true or false
+    ns.db.keepOutOfCraftsAt = math.max(type(time) == "function" and time() or 0, mine + 1, theirs + 1)
+    KeepHere.version = KeepHere.version + 1
 end
 
 --- Keep `count` of an item on the character playing. 0 or nil takes it off
