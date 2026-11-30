@@ -684,6 +684,16 @@ local function VendorsOf(itemID)
     return vendors
 end
 
+--- Vendors seen in game selling a recipe item for something other than
+--- gold, when VendorPins keeps them (Forever's trade camps; Era has none,
+--- so this is empty there).
+local function SellersOf(itemID)
+    local pins = ns.VendorPins
+    if not (pins and pins.RecipeSellers) then return {} end
+    local ok, sellers = pcall(pins.RecipeSellers, pins, itemID)
+    return ok and type(sellers) == "table" and sellers or {}
+end
+
 --- How a recipe is learned.
 --
 -- @return short, lines  short is one word for a list cell ("Trainer",
