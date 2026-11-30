@@ -551,15 +551,18 @@ local function UpdateCraftRow(row, entry)
     row.profit:SetShown(not kept)
     if kept then row.buyInstead.tooltipText = BuyInsteadTooltip(entry) end
 
+    -- Counted the way picked on the row's AH, DE or Vendor button, when
+    -- one was picked by hand (Queue:EntryProfit).
+    local sale = ns.Queue.EntryProfit and ns.Queue:EntryProfit(entry) or analysis
     if entry.isDependency then
         -- Made to go into another craft, not sold, so it earns nothing of
         -- its own. The footer already counts it that way; a sale profit here
         -- made the column add up to more than the total under it.
         row.profit:SetText(L["used"])
         row.profit:SetTextColor(Theme.Unpack("dim"))
-    elseif analysis and analysis.priceable then
+    elseif sale and sale.priceable then
         local priced = entryCosts[entry]
-        local total = priced and priced.profit or (analysis.profit * entry.quantity)
+        local total = priced and priced.profit or (sale.profit * entry.quantity)
         row.profit:SetText(Util.FormatMoney(total, { short = true }))
         row.profit:SetTextColor(Theme.ProfitColor(total))
     else
