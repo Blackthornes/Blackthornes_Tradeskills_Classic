@@ -287,7 +287,7 @@ function Profit:LeastProfitablePrice(itemID, minProfit)
         status = ns.Scanner:IsCommodity(itemID)
     end
     local function Round(p)
-        if status == false then return Util.ItemAuctionPriceUp(p) end
+        if status == false then return Util.CeilToSilver(p) end
         return p
     end
     price = Round(price)

@@ -10,8 +10,8 @@ ns.Util = { Clamp = function(v,l,h) return math.max(l, math.min(h,v)) end,
             FormatAge = function() return "" end,
             HasFunction = function() return false end,
             GetItemLabel = function(i) return "item"..tostring(i) end,
-            ItemAuctionPrice = function(p) return math.max(100, math.floor(p)) end,
-            ItemAuctionPriceUp = function(p) return math.max(100, math.ceil(p)) end }
+            RoundToSilver = function(p) return math.max(100, math.floor(p)) end,
+            CeilToSilver = function(p) return math.max(100, math.ceil(p)) end }
 ns.NewModule = function(name) local m = {}; ns[name] = m; return m end
 ns.RegisterCommand = function() end
 ns.RegisterEvent = function() end
