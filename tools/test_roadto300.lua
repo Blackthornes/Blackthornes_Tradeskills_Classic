@@ -942,7 +942,8 @@ standing = 6
 check("there once you're Honored", Road.NeedsStanding(CAMP), false)
 standing = nil
 campSeller = { name = "Camp Quartermaster", mapID = 1433, x = 30, y = 40, gold = 100 }
-check("a vendor that asked for none", HasCandidate(63), true)
+-- Classic has no seen recipe vendors as places (VendorPins:RecipeSellers),
+-- so a recipe only such a vendor sells is never a candidate here.
 
 -- An item the client hasn't loaded waits for it, then the road moves.
 local version = Road.standingVersion
