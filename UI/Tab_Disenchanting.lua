@@ -29,6 +29,9 @@
 -- on down the Disenchant button breaks them before anything else. A buy is
 -- marked when it follows a search sent from here; a right-click on a bags
 -- row marks or unmarks it by hand.
+--
+-- The fourth page, Bought and Broken (2026-11-30), is drawn by
+-- UI/DisenchantLedgerView.lua: what each buy to disenchant cost and gave.
 
 local _, ns = ...
 local L = ns.L or setmetatable({ Format = string.format }, { __index = function(_, key) return key end })
@@ -115,11 +118,14 @@ local widgets = {}
 -- The Buy button's two, set below once the detail pane's helpers exist.
 local UpdateBuyButton, BuyForDisenchant
 
+local LedgerShown
+
 local shownColumns = {}
 
 --- The view's columns that show, kept until the choice changes: every row
 --- asks.
 local function ViewColumns()
+    if not VIEWS[state.view] then return {} end
     local kept = shownColumns[state.view]
     if not kept or kept.version ~= ns.Columns.version then
         kept = { version = ns.Columns.version,
@@ -1297,6 +1303,26 @@ local NOTHING_PICKED = L["Nothing here is worth more disenchanted than sold. Cli
 
 --- No item picked in a bags list that has some: the Disenchant button shows
 --- unset, and the line beside it says why.
+--- Bought and Broken (2026-11-30): the fourth page, shown once anything
+--- was bought to disenchant on this realm. While it is picked the other
+--- pages' parts hide and the view in UI/DisenchantLedgerView.lua draws.
+--- Returns true when it is the page showing (and has been drawn).
+LedgerShown = function()
+    local ledger, view = ns.DisenchantLedger, ns.DisenchantLedgerView
+    local has = ledger ~= nil and ledger:Has()
+    if widgets.ledgerTab then widgets.ledgerTab:SetShown(has) end
+    if state.view ~= "ledger" then return false end
+    if not has or not view then
+        -- Nothing to show (another realm): back to the auction house page.
+        state.view = "auction"
+        if widgets.view then widgets.view:Select("auction") end
+        if widgets.switchTo then widgets.switchTo("auction") end
+        return true
+    end
+    view:Refresh()
+    return true
+end
+
 local function ShowNothingPicked()
     local detail = widgets.detail
     local button = detail.disenchantButton
@@ -1407,6 +1433,7 @@ end
 
 local function Refresh()
     if not widgets.list then return end
+    if LedgerShown() then return end
 
     local rows = BuildRows()
     -- A clicked heading's order over the list's own. Find a material keeps
@@ -1467,6 +1494,16 @@ end
 
 --- Headings, tick boxes and hint for the view being shown.
 local function ApplyView()
+    -- Bought and Broken has parts of its own; the others' hide.
+    local ledger = state.view == "ledger"
+    for _, part in ipairs(widgets.pageParts or {}) do part:SetShown(not ledger) end
+    if ns.DisenchantLedgerView then ns.DisenchantLedgerView:Show(ledger) end
+    if ledger then
+        if widgets.detail and ns.Disenchanter and ns.Disenchanter.anchor == widgets.detail.disenchantButton then
+            ns.Disenchanter:Disarm()
+        end
+        return
+    end
     local view = VIEWS[state.view]
 
     local offset = -8
@@ -1538,10 +1575,18 @@ local function Build(container)
         { key = "auction",  text = L["Auction House"] },
         { key = "bag",      text = L["My Bags"] },
         { key = "material", text = L["Find a Material"] },
+        { key = "ledger",   text = L["Bought and Broken"] },
     }, SwitchTo)
     view:SetPoint("TOPLEFT", 8, -8)
     view:Select(state.view)
     widgets.view = view
+    widgets.switchTo = SwitchTo
+    for _, button in ipairs(type(view.tabs) == "table" and view.tabs or {}) do
+        if type(button) == "table" and button.key == "ledger" and type(button.SetShown) == "function" then
+            widgets.ledgerTab = button
+        end
+    end
+    if widgets.ledgerTab then widgets.ledgerTab:SetShown(false) end
 
     local toolbar = CreateFrame("Frame", nil, container)
     toolbar:SetPoint("TOPLEFT", view, "BOTTOMLEFT", 0, -6)
@@ -1720,6 +1765,10 @@ local function Build(container)
     detail:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, -8)
     detail:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -8, 8)
     widgets.detail = detail
+
+    -- What Bought and Broken hides while it shows.
+    widgets.pageParts = { toolbar, headings, divider, list, emptyLabel, countLabel, hint, detail }
+    if ns.DisenchantLedgerView then ns.DisenchantLedgerView:Build(container, view) end
 
     ApplyView()
     UpdateDetail(nil)
