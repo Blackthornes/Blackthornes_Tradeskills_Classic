@@ -25,8 +25,8 @@ time = time or os.time
 ns.Util = {
     Count = function(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end,
     FormatMoney = function(c) return tostring(c) .. "c" end,
-    ItemAuctionPrice = function(p) return math.max(1, math.floor(p)) end,
-    ItemAuctionPriceUp = function(p) return math.max(1, math.ceil(p)) end,
+    RoundToSilver = function(p) return math.max(1, math.floor(p)) end,
+    CeilToSilver = function(p) return math.max(1, math.ceil(p)) end,
 }
 
 local POTION, KIT, MEAT = 100, 200, 300
