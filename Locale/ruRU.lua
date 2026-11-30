@@ -2973,6 +2973,7 @@ L["On your Always mail list"] = "В твоём списке «Всегда от�
 L["Worth more opened (%s)"] = "Открытым стоит больше (%s)"
 L["Your goal needs %d more"] = "Твоей цели нужно ещё %d"
 L["You bought this back, so Butler keeps it"] = "Ты выкупил это обратно, поэтому Butler это оставляет"
+L["Used to level your %s"] = "Нужно для прокачки: %s"
 L["Keeping %d on this character"] = "На этом персонаже остаётся %d"
 L["Keeping all on this character"] = "На этом персонаже остаётся всё"
 L["Your pet eats this"] = "Твой питомец это ест"

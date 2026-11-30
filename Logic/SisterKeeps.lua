@@ -17,7 +17,10 @@
 --   _G.BlackthornesButler.Quests:Reason(itemID)          -- an open quest's need
 --   _G.BlackthornesButler.Ammo:Keeps(itemID)             -- a hunter's own ammo
 --   _G.BlackthornesButler.Learning:Get(itemID)           -- "keep" once bought back
+--   _G.BlackthornesButler.KeepHere:Effective(itemID)     -- how many Butler keeps here, its
+--                                                        -- restock list too (else :Count)
 --   _G.BlackthornesButler.KeepHere:Count(itemID)         -- how many to keep here
+--   _G.BlackthornesButler.Verdicts:KeepLevelUpOn()       -- "Keep Level Up Materials:"
 --
 -- Tradeskills' own "Keep on This Character" (Logic/KeepHere.lua) is read
 -- with Butler's, the bigger number winning.
@@ -223,6 +226,22 @@ local function ButlerReason(itemID)
     if Ask("BlackthornesButler", "Learning", "Get", itemID) == "keep" then
         return L["You bought this back, so Butler keeps it"]
     end
+
+    -- Butler's "Keep Level Up Materials:": a material an orange or yellow
+    -- craft still uses (a player saw Butler say Keep and the Sell list
+    -- offer it, 2026-11-30). The list is this addon's own, the one Butler
+    -- reads. A mark on the item (Always sell, mail, disenchant) comes
+    -- first, as in Butler.
+    if choice == nil
+        and Ask("BlackthornesButler", "Verdicts", "KeepLevelUpOn") == true then
+        local butler = ns.Butler
+        local ok, mats = false, nil
+        if butler and butler.LevelUpMaterials then ok, mats = pcall(butler.LevelUpMaterials, butler) end
+        local profession = ok and type(mats) == "table" and mats[itemID]
+        if type(profession) == "string" and profession ~= "" then
+            return L.Format("Used to level your %s", profession)
+        end
+    end
     return nil
 end
 
@@ -230,7 +249,10 @@ end
 --- Butler's or Tradeskills' own, Logic/KeepHere.lua), and why; or nil.
 --- Where both have a number, the bigger one wins (the owner, 2026-10-18).
 local function KeepHereHold(itemID, count)
-    local butler = Number((Ask("BlackthornesButler", "KeepHere", "Count", itemID)))
+    -- The number Butler keeps by, its restock list's too ("keep 20 water"
+    -- held nothing here, 2026-11-30); an older Butler has only Count.
+    local butler = Number((Ask("BlackthornesButler", "KeepHere", "Effective", itemID)))
+        or Number((Ask("BlackthornesButler", "KeepHere", "Count", itemID)))
     local keepHere = Sister("BlackthornesButler", "KeepHere")
     local all = butler and butler > 0 and keepHere and type(keepHere.IsAll) == "function"
         and select(2, pcall(keepHere.IsAll, butler)) == true

@@ -9,6 +9,10 @@
 --     nothing that picks what to list ever takes it;
 --   * a sister that raises, or no sisters at all, changes nothing;
 --   * unticked, nothing is held.
+--   * Butler's own keep number counts its restock list too
+--     (KeepHere:Effective), and "Keep Level Up Materials:" holds what a
+--     craft still leveling uses (a player kept 20 water and leveling
+--     essences in Butler, and the Sell list offered both, 2026-11-30).
 local ns = {}
 ns.COLORS = setmetatable({}, {__index = function() return "ffffffff" end})
 ns.NewModule = function(name) local m = {}; ns[name] = m; return m end
@@ -334,6 +338,49 @@ for _, on in ipairs({ true, false }) do
     check("pet food only when ticked" .. label, LineFor(lines, FOOD).held ~= nil, on)
     local nextLine = Posting:GetNextPostable(nil, lines)
     check("List all never picks Butler's ammo" .. label, nextLine and nextLine.itemID ~= AMMO, true)
+end
+
+print("\nButler's restock and Keep Level Up Materials are held, ticked or not")
+for _, on in ipairs({ true, false }) do
+    Reset()
+    sisterKeepsOn = on
+    local WATER, ESSENCE, SOLD = 1205, 11175, 10940
+    for _, id in ipairs({ WATER, ESSENCE, SOLD }) do
+        commodities[id], prices[id] = true, { market = 1000 }
+    end
+    table.insert(bags[0], { itemID = WATER, stackCount = 20 })
+    table.insert(bags[0], { itemID = ESSENCE, stackCount = 2 })
+    table.insert(bags[0], { itemID = SOLD, stackCount = 5 })
+    local levelUpOn = true
+    BlackthornesButler.KeepHere = {
+        Count = function() return nil end,
+        Effective = function(_, id) if id == WATER then return 20 end end,
+        IsAll = function(count) return count >= 9999 end,
+    }
+    BlackthornesButler.Verdicts.KeepLevelUpOn = function() return levelUpOn end
+    local choice = BlackthornesButler.Verdicts.Choice
+    BlackthornesButler.Verdicts.Choice = function(self, id)
+        if id == SOLD then return "sell" end
+        return choice(self, id)
+    end
+    ns.Butler = { LevelUpMaterials = function()
+        return { [ESSENCE] = "Enchanting", [SOLD] = "Enchanting" }
+    end }
+    local label = on and " (ticked)" or " (unticked)"
+    local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
+    check("restock water is held" .. label, LineFor(lines, WATER) and LineFor(lines, WATER).held,
+        "Keeping 20 on this character")
+    check("a leveling essence is held" .. label, LineFor(lines, ESSENCE) and LineFor(lines, ESSENCE).held,
+        "Used to level your Enchanting")
+    check("Always sell still sells" .. label, LineFor(lines, SOLD) and LineFor(lines, SOLD).held, nil)
+    local nextLine = Posting:GetNextPostable(nil, lines)
+    check("List Next skips both" .. label, nextLine and nextLine.itemID ~= WATER and nextLine.itemID ~= ESSENCE, true)
+
+    levelUpOn = false
+    ns.SisterKeeps:Forget()
+    lines = Posting:GetPostable({ includeAll = true, showHeld = true })
+    check("Keep Level Up off: the essence sells" .. label, LineFor(lines, ESSENCE) and LineFor(lines, ESSENCE).held, nil)
+    ns.Butler = nil
 end
 
 print("\nAlways mail to the character playing sells here")
