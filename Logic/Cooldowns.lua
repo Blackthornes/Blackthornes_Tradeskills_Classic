@@ -78,6 +78,9 @@ Cooldowns.CLOCK_WRAP = 2 ^ 32 / 1000
 
 -- Moves whenever what is kept changes, for lists that show it.
 Cooldowns.version = 0
+-- Moves only when a craft is first seen to have a cooldown, for the road,
+-- which leaves those crafts off (RoadPlan.OnCooldown).
+Cooldowns.seenVersion = 0
 
 local function Now() return time() end
 
@@ -206,6 +209,8 @@ local function Note(characterKey, id, fields, left)
         store[characterKey] = entries
         entry = {}
         entries[id] = entry
+        -- A craft first kept is one with a cooldown: the road leaves it off.
+        Cooldowns.seenVersion = Cooldowns.seenVersion + 1
     end
     entry.name = fields.name or entry.name
     entry.group = Cooldowns.Group(entry.name) or entry.group

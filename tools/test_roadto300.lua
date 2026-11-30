@@ -19,7 +19,7 @@
 --   8. The list shows the steps left first, the done ones after.
 
 local GLOBALS = { "time", "GetTime", "UnitFactionGroup", "GetRealZoneText", "GetLocale",
-  "UnitLevel", "C_Timer", "C_Map", "C_QuestLog", "GetProfessions", "GetProfessionInfo" }
+  "UnitLevel", "C_Timer", "C_Map", "C_QuestLog", "GetProfessions", "GetProfessionInfo", "IsPlayerSpell" }
 local saved = {}
 for _, key in ipairs(GLOBALS) do saved[key] = _G[key] end
 
@@ -236,6 +236,31 @@ do
   ns.LearnNext.TrainerFor = saved
 end
 
+-- A city trainer the data keeps on the zone map around it is named by the
+-- city (2026-11-23: Undercity's Apothecarium trainers read "in Silverpine
+-- Forest"; Thunder Bluff's and Darnassus' read Mulgore and Teldrassil).
+do
+  local saved = ns.LearnNext.TrainerFor
+  local doctor = { kind = "trainer", name = "Doctor Marsh", zone = "Silverpine Forest", x = 73.0, y = 9.5 }
+  ns.LearnNext.TrainerFor = function() return doctor end
+  local journey = { kind = "trainer", rank = { 50, 10, 450, 150 }, at = 50, cap = 150, level = 10 }
+  check("an Undercity trainer is named by the city",
+    Road.Texts(journey, "Alchemy", 15, 171).lines[1], "Alchemy trainer in Undercity")
+  check("and Show the Way still has the zone map", Road:PlaceFor(journey, 171).zone, "Silverpine Forest")
+  local craft = { kind = "craft", crafts = 1, from = 80, to = 90, name = "Oil", needs = {}, learn = doctor }
+  check("a recipe step names the city too", Road.Texts(craft, "Alchemy", 15, 171).lines[1],
+    "Learn it from the Alchemy trainer in Undercity.")
+  local brill = { kind = "trainer", name = "Carolai Anise", zone = "Tirisfal Glades", x = 59.4, y = 52.2 }
+  ns.LearnNext.TrainerFor = function() return brill end
+  check("a trainer out in a zone keeps the zone",
+    Road.Texts(journey, "Alchemy", 15, 171).lines[1], "Alchemy trainer in Tirisfal Glades")
+  check("Thunder Bluff from Mulgore's map", ns.LearnNext.ZoneName(
+    { name = "x", zone = "Mulgore", x = 38.0, y = 30.0 }), "Thunder Bluff")
+  check("Darnassus from Teldrassil's map", ns.LearnNext.ZoneName(
+    { name = "x", zone = "Teldrassil", x = 30.0, y = 50.0 }), "Darnassus")
+  ns.LearnNext.TrainerFor = saved
+end
+
 -- The grinding stone is known and cheaper a point, but green at 62 (green
 -- from 55): the belt, orange, wins (a player's report, 2026-11-18).
 local grinding = Find(function(s) return s.kind == "craft" and s.recipeID == 2 and not s.done end)
@@ -427,6 +452,111 @@ check("planned by real cost", switched and switched.pickBy, "real")
 settings.roadPickBy = "junk"
 check("anything else reads as lowest", Road.PickBy(), "lowest")
 settings.roadPickBy = nil
+
+print("\nFewest Materials and No Auction House")
+-- The owner said build it (2026-11-26, from a mockup).
+local many = { recipeID = 83, name = "Many", skill = 1, yellow = 40, grey = 80,
+  reagents = { { itemID = ROUGH, quantity = 5 } } }
+local function MorePlan(pickBy, offAuction)
+  return Road:Plan({
+    line = 164, skill = 10, max = 75, level = 15, pickBy = pickBy, owned = {},
+    candidates = {
+      { record = cheap, known = true, price = { cost = 20, back = 0, materials = 1, offAuction = false,
+        reagents = { { itemID = BAR, quantity = 1, unit = 20 } } } },
+      { record = many, known = true, price = { cost = 5, back = 0, materials = 5, offAuction = offAuction,
+        reagents = { { itemID = ROUGH, quantity = 5, unit = 1 } } } },
+    },
+  })
+end
+check("lowest cost takes the five cheap stones", FirstCraft(MorePlan("lowest", true)).recipeID, 83)
+local fewest = MorePlan("fewest", true)
+check("fewest materials is kept on the plan", fewest.pickBy, "fewest")
+check("fewest materials takes the one bar", FirstCraft(fewest).recipeID, 81)
+local noah = MorePlan("noah", false)
+check("no auction house is kept on the plan", noah.pickBy, "noah")
+check("nothing without the auction house: stuck", FirstCraft(noah), nil)
+check("says where it stops", noah.stuck, 10)
+local noahToo = MorePlan("noah", true)
+check("no auction house takes the vendor stones", FirstCraft(noahToo).recipeID, 83)
+settings.roadPickBy = "fewest"
+check("the setting reads fewest", Road.PickBy(), "fewest")
+settings.roadPickBy = "noah"
+check("the setting reads noah", Road.PickBy(), "noah")
+settings.roadPickBy = nil
+-- What comes without the auction house: a vendor's, one you make, a
+-- disenchant's.
+local savedVendor, savedCost, savedDisenchant = ns.Vendor, ns.Cost, ns.Disenchant
+ns.Vendor = { GetUnitPrice = function(_, id) if id == 1 then return 10 end end }
+ns.Cost = { FindRecipeForItem = function(_, id) if id == 2 then return 99 end end }
+ns.Disenchant = { MATERIALS = { { itemID = 3 } } }
+check("a vendor sells it", Road.WithoutAuction(1), true)
+check("you make it", Road.WithoutAuction(2), true)
+check("a disenchant gives it", Road.WithoutAuction(3), true)
+check("only the auction house has it", Road.WithoutAuction(4), false)
+check("all of a recipe's materials", Road.OffAuction({ { itemID = 1 }, { itemID = 3 } }), true)
+check("one from the auction house", Road.OffAuction({ { itemID = 1 }, { itemID = 4 } }), false)
+ns.Vendor = { GetUnitPrice = function() error("broken") end }
+check("a broken read is the auction house", Road.WithoutAuction(1), false)
+ns.Vendor, ns.Cost, ns.Disenchant = savedVendor, savedCost, savedDisenchant
+
+print("\nStop At")
+check("300 unless picked", Road.StopAt(), 300)
+settings.roadStopAt = 225
+check("225 once picked", Road.StopAt(), 225)
+settings.roadStopAt = 17
+check("anything else reads as 300", Road.StopAt(), 300)
+settings.roadStopAt = nil
+check("a stop ahead is kept", Road.StopFor(100, 150), 150)
+check("a stop passed goes on to the next", Road.StopFor(212, 150), 225)
+check("at 300 it stays 300", Road.StopFor(300, 225), 300)
+-- One recipe all the way, either side of Expert at 125.
+local long = { recipeID = 84, name = "Long", skill = 1, yellow = 260, grey = 280,
+  reagents = { { itemID = BAR, quantity = 1 } } }
+local function StopPlan(stop, skill, max)
+  return Road:Plan({
+    line = 164, skill = skill, max = max, level = 30, owned = {}, stop = stop,
+    candidates = { { record = long, known = true, price = { cost = 10, back = 0, materials = 1,
+      reagents = { { itemID = BAR, quantity = 1, unit = 10 } } } } },
+  })
+end
+local to150 = StopPlan(150, 100, 150)
+local last, expert = 0, false
+for _, step in ipairs(to150.steps) do
+  if not step.done then last = math.max(last, step.to or 0) end
+  if not step.done and step.kind == "trainer" and step.cap == 225 then expert = true end
+end
+check("the road ends at the stop", last, 150)
+check("kept on the plan", to150.stop, 150)
+check("no Expert on the way to 150", expert, false)
+check("one step, not split at 125", #to150.steps - (function() local n = 0
+  for _, step in ipairs(to150.steps) do if step.done then n = n + 1 end end return n end)(), 1)
+check("crafts to the stop", to150.crafts, 50)
+local to225 = StopPlan(225, 100, 150)
+local trained = false
+for _, step in ipairs(to225.steps) do
+  if not step.done and step.kind == "trainer" and step.cap == 225 then trained = true end
+end
+check("Expert on the way to 225", trained, true)
+check("the default walks to 300", StopPlan(nil, 100, 150).stop, 300)
+
+print("\nQueue To adds the same recipe's steps together")
+-- A player's report (2026-11-23): two steps of one recipe, 3 and 14,
+-- must come out as 17 in the queue.
+local queued = {}
+local savedQueue2 = ns.Queue
+ns.Queue = {
+  Ensure = function(_, id, count) queued[id] = math.max(queued[id] or 0, count) return true end,
+  EnsureBuy = function() return true end,
+}
+local split = StopPlan(225, 100, 150)
+local parts = {}
+for _, step in ipairs(split.steps) do
+  if not step.done and step.kind == "craft" then parts[#parts + 1] = step.crafts end
+end
+check("two steps of the one recipe", #parts, 2)
+Road:QueueAll(split)
+check("the queue holds both", queued[84], parts[1] + parts[2])
+ns.Queue = savedQueue2
 
 print("\nReal cost: a craft that sells for more than it costs")
 -- Alchemy at 87: both early crafts pay. The road used to stay on the elixir
@@ -690,8 +820,14 @@ check("the belt is offered", HasCandidate(3), true)
 check("nothing skipped yet", #Road:SkippedOn(164), 0)
 local beforePlan = Road:Get(professions[1])
 check("skip needs a recipe ID", Road:Skip(nil), false)
+-- One key per character: a GUID the client won't read writes nothing.
+check("no GUID, nothing written", Road:Skip(3), false)
+check("still offered", HasCandidate(3), true)
+local playing = "Player-1-AAAA"
+ns.Config.GetCharacterKey = function() return playing end
 check("skip the belt", Road:Skip(3), true)
-check("kept by name", ns.db.roadSkipped[3], ns.RecipeBook:Get(3).name)
+check("kept by name for this character", ns.db.roadSkippedBy[playing][3], ns.RecipeBook:Get(3).name)
+check("not account wide", ns.db.roadSkipped and ns.db.roadSkipped[3], nil)
 check("it is skipped", Road:IsSkipped(3), true)
 check("another is not", Road:IsSkipped(4), false)
 check("the road leaves it out", HasCandidate(3), false)
@@ -704,10 +840,53 @@ end
 check("no step for it", beltLeft, false)
 check("listed for its profession", Road:SkippedOn(164)[1], 3)
 check("not for another", #Road:SkippedOn(185), 0)
-check("Show All brings it back", Road:ShowAllOn(164), 1)
+-- Another character still has it on the road.
+playing = "Player-1-BBBB"
+check("an alt still has it", Road:IsSkipped(3), false)
+check("offered to the alt", HasCandidate(3), true)
+check("the alt's plan has it again", Road:Get(professions[1]) ~= skippedPlan, true)
+playing = "Player-1-AAAA"
+check("Bring Back brings it back", Road:ShowAllOn(164), 1)
 check("offered again", HasCandidate(3), true)
 check("nothing skipped after", Road:IsSkipped(3), false)
-check("Show All with nothing skipped", Road:ShowAllOn(164), 0)
+check("Bring Back with nothing skipped", Road:ShowAllOn(164), 0)
+-- An account wide skip from before still counts, and comes back.
+ns.db.roadSkipped = { [3] = "Copper Chain Belt" }
+check("an old skip still counts", Road:IsSkipped(3), true)
+check("listed once", #Road:SkippedOn(164), 1)
+check("its name", Road:SkippedName(3), "Copper Chain Belt")
+check("one Bring Back", Road:BringBack(3), true)
+check("gone after", Road:IsSkipped(3), false)
+check("nothing to bring back", Road:BringBack(3), false)
+ns.Config.GetCharacterKey = function() return "me" end
+
+print("\ncooldown crafts stay off the road")
+-- A player's report (2026-11-25): Tailoring's road asked for about 40
+-- Mooncloth, one every 4 days. A craft with a cooldown is never a step;
+-- the road picks the next best recipe.
+local savedCooldowns = ns.Cooldowns
+local onCooldown = {}
+ns.Cooldowns = { seenVersion = 0, HasCooldown = function(_, id) return onCooldown[id] == true end }
+check("the belt is offered", HasCandidate(3), true)
+local freePlan = Road:Get(professions[1])
+onCooldown[3] = true
+ns.Cooldowns.seenVersion = 1
+check("a cooldown craft is left out", HasCandidate(3), false)
+check("Road.OnCooldown says so", Road.OnCooldown(3), true)
+check("another craft is not", Road.OnCooldown(4), false)
+local coolPlan = Road:Get(professions[1])
+check("the plan is worked out again", coolPlan ~= freePlan, true)
+local coolLeft = false
+for _, step in ipairs(coolPlan.steps) do
+  if step.kind == "craft" and step.recipeID == 3 then coolLeft = true end
+end
+check("no step for it", coolLeft, false)
+check("not counted as skipped", #Road:SkippedOn(164), 0)
+ns.Cooldowns = { HasCooldown = function() error("broken") end }
+check("a broken check leaves it on", Road.OnCooldown(3), false)
+ns.Cooldowns = nil
+check("no cooldown module leaves it on", HasCandidate(3), true)
+ns.Cooldowns = savedCooldowns
 
 print("\nno shopping row before the steps")
 -- A player's report (2026-11-17): Alchemy's road listed each step's herbs
@@ -958,6 +1137,99 @@ cached[waitItem] = true
 Road.OnItemInfo(waitItem, true)
 check("the road is worked out again", Road.standingVersion > version, true)
 check("on the road once it arrives", HasCandidate(64), true)
+
+print("\nno recipes for a specialty you don't have")
+-- Players' reports (2026-11-25): the Blacksmithing road mixed Armorsmith and
+-- Weaponsmith recipes, and Learn Next listed recipes the specialty can't
+-- learn. A recipe that needs a specialty the character doesn't have is left
+-- off; with none yet, a line says why.
+local Learn = ns.LearnNext
+local spells = {}
+IsPlayerSpell = function(id) return spells[id] == true end
+local function Learned(...)
+  spells = {}
+  for _, id in ipairs({ ... }) do spells[id] = true end
+  Learn.OnSpellsChanged()
+end
+ns.RECIPE_BOOK.RECIPES[71] = { 164, 40, 8011, 1, 1, { BAR, 2 }, "The Shatterer", t = 100 }
+ns.RECIPE_BOOK.RECIPES[72] = { 164, 40, 8012, 1, 1, { BAR, 2 }, "Truesilver Gauntlets", t = 100 }
+ns.RECIPE_BOOK.RECIPES[73] = { 164, 40, 8013, 1, 1, { BAR, 2 }, "Trainer Says Armorsmith", t = 100 }
+ns.RECIPE_BOOK.RECIPES[74] = { 164, 40, 8014, 1, 1, { BAR, 2 }, "Plans Say Weaponsmith" }
+ns.RECIPE_BOOK.RECIPES[75] = { 164, 40, 8015, 1, 1, { BAR, 2 }, "Plain Trainer Plate", t = 100 }
+for id = 71, 75 do ns.LEARN_SPOTS.SKILLS[id] = { 40, 60, 80 } end
+local WEAPON_PLANS = 7011
+ns.RECIPE_BOOK.ITEMS[WEAPON_PLANS] = { 74, 500, v = { "Amy Vendor", "Redridge Mountains", "A" } }
+cached[WEAPON_PLANS] = true
+tipLines[WEAPON_PLANS] = { { leftText = "Plans: Plans Say Weaponsmith" },
+  { leftText = "Requires Weaponsmith", leftColor = { r = 1, g = 0.13, b = 0.13 } } }
+local hadTrainer = ns.TrainerRecipes
+ns.TrainerRecipes = { version = 0, Get = function(_, id)
+  if id == 73 then return { cost = 100, skill = 40, at = 1, needs = "armor" } end
+end }
+ns.RecipeBook.merged = nil
+Road:Forget()
+
+check("the tooltip names the specialty", Road.ItemSpecialty(WEAPON_PLANS), "weapon")
+check("no specialty on a plain pattern", Road.ItemSpecialty(PLAIN), nil)
+check("a tooltip line, by the game's words", Learn.SpecialtyIn("Requires Dragonscale Leatherworking"), "dragonscale")
+check("a skill line is not a specialty", Learn.SpecialtyIn("Requires Blacksmithing (40)"), nil)
+
+Learned(9787) -- Weaponsmith
+check("a Weaponsmith's own recipe stays", HasCandidate(71), true)
+check("weapon plans stay for a Weaponsmith", HasCandidate(74), true)
+check("not an Armorsmith recipe for a Weaponsmith", HasCandidate(72), false)
+check("not one the trainer said needs Armorsmith", HasCandidate(73), false)
+check("a plain recipe stays", HasCandidate(75), true)
+check("no line for a Weaponsmith", Road.SpecialtyNote(164), nil)
+
+Learned(9788) -- Armorsmith
+check("an Armorsmith's own recipe stays", HasCandidate(72), true)
+check("the trainer's word counts", HasCandidate(73), true)
+check("not a Weaponsmith recipe for an Armorsmith", HasCandidate(71), false)
+check("not weapon plans for an Armorsmith", HasCandidate(74), false)
+
+Learned(17039) -- Master Swordsmith, a Weaponsmith too
+check("a master smith keeps Weaponsmith recipes", HasCandidate(71), true)
+check("but not Armorsmith ones", HasCandidate(72), false)
+
+Learned() -- none yet
+check("no specialty: none of theirs", HasCandidate(71) or HasCandidate(72) or HasCandidate(73) or HasCandidate(74), false)
+check("no specialty: a plain one stays", HasCandidate(75), true)
+check("the line says why", Road.SpecialtyNote(164), "Recipes for a specialty stay off until you learn one.")
+check("no line for a profession with no specialties", Road.SpecialtyNote(171), nil)
+
+-- A recipe already known always stays.
+local accountWide = ns.Recipes.GetAccountWide
+ns.Recipes.GetAccountWide = function()
+  local all = accountWide()
+  all[72] = { knownBy = { "me" } }
+  return all
+end
+ns.RecipeBook.known = nil
+check("a known recipe stays whatever the specialty", HasCandidate(72), true)
+ns.Recipes.GetAccountWide = accountWide
+ns.RecipeBook.known = nil
+
+-- The road is worked out again only when a specialty changed.
+local before = Learn.specialtyVersion
+Learn.OnSpellsChanged()
+check("other spell changes keep the road", Learn.specialtyVersion, before)
+Learned(9787)
+check("a new specialty moves the road", Learn.specialtyVersion > before, true)
+
+-- Learn Next leaves them off too.
+local rows = Learn:GetRows({ skills = { [164] = 45 } })
+local listed = {}
+for _, row in ipairs(rows) do listed[row.recipeID or row.id or (row.record and row.record.recipeID) or -1] = true end
+local names = {}
+for _, row in ipairs(rows) do names[row.name or ""] = true end
+check("Learn Next lists a Weaponsmith's own recipe", names["The Shatterer"] == true, true)
+check("Learn Next leaves an Armorsmith recipe off", names["Truesilver Gauntlets"] == nil, true)
+check("Learn Next leaves the trainer's Armorsmith recipe off", names["Trainer Says Armorsmith"] == nil, true)
+
+spells = {}
+Learn.OnSpellsChanged()
+ns.TrainerRecipes = hadTrainer
 
 C_TooltipInfo, C_Item, C_Reputation = nil, nil, nil
 ns.VendorPins = nil

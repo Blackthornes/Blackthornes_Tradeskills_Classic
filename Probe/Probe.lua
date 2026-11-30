@@ -399,6 +399,12 @@ function Probe:PrintReport()
     end
     -- Learn next's Show the way (2026-10-12).
     if ns.Waypoints then Line("show the way", ns.Waypoints:ProbeText()) end
+    -- Specialties (2026-11-25): their names in the client and which this
+    -- character has, for Road to 300 and Learn Next.
+    if ns.LearnNext and ns.LearnNext.SpecialtyProbe then
+        local ok, text = pcall(ns.LearnNext.SpecialtyProbe)
+        Line("specialties", ok and text or "error")
+    end
 
     if self.professionLines then
         for _, entry in ipairs(self.professionLines) do

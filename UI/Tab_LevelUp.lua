@@ -11,6 +11,11 @@ local L = ns.L or setmetatable({ Format = string.format }, { __index = function(
 local Theme = ns.Theme
 local Widgets = ns.Widgets
 local Util = ns.Util
+-- Costliest material first; a list as it came when Util is not loaded.
+local function CostliestFirst(list)
+    if Util.CostliestFirst then return Util.CostliestFirst(list) end
+    return list
+end
 
 local UI = ns.UI
 
@@ -680,8 +685,15 @@ local function LearnLines(entry)
         -- Inside a dungeon: the dungeon's name, not its door's spot.
         lines[#lines + 1] = { L["Where"], place.inside }
     elseif place.zone then
-        lines[#lines + 1] = { L["Where"], place.x and ("%s (%s, %s)"):format(place.zone, place.x, place.y)
-            or place.zone }
+        -- A city trainer kept on the zone map around it is named by the
+        -- city; its spot is on that zone's map, so it is left off.
+        local city = place.kind == "trainer" and ns.LearnNext.ZoneName and ns.LearnNext.ZoneName(place)
+        if city and city ~= place.zone then
+            lines[#lines + 1] = { L["Where"], city }
+        else
+            lines[#lines + 1] = { L["Where"], place.x and ("%s (%s, %s)"):format(place.zone, place.x, place.y)
+                or place.zone }
+        end
     end
     local profession = nameBySkillLine[entry.skillLineID] or (entry.record and entry.record.profession) or ""
     lines[#lines + 1] = { L["Needs"], ("%s %d"):format(profession, entry.needs or 0) }
@@ -1120,6 +1132,7 @@ local function UpdateLearnDetail(detail, entry)
 
     local reagents = (entry.costDetail and entry.costDetail.reagents) or {}
     if #reagents == 0 and entry.record then reagents = entry.record.reagents or {} end
+    reagents = CostliestFirst(reagents)
     for index, line in ipairs(learn.materials) do
         local reagent = reagents[index]
         line:SetShown(reagent ~= nil)

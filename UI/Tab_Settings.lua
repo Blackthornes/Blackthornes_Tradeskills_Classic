@@ -61,6 +61,15 @@ local PAGES = {
 }
 local DEFAULT_PAGE = "pricing"
 
+-- "Queue From Sell List:" only means something while Craft First is on,
+-- so it is greyed and takes no clicks while that is off.
+local function GreyQueueFromSell(widgets, on)
+    local box, row = widgets.queueFromSell, widgets.queueFromSellRow
+    if not box then return end
+    if row then row:SetAlpha(on and 1 or 0.4) else box:SetAlpha(on and 1 or 0.4) end
+    box:EnableMouse(on and true or false)
+end
+
 -- "Prefer TSM Prices:" only means something while TSM Prices is on, so it
 -- is greyed and takes no clicks while that is off.
 local function GreyPreferTSM(widgets, tsmOn)
@@ -1030,10 +1039,24 @@ local function Build(outer)
     widgets.craftFirst = Widgets.CreateCheckbox(craftFirstRow, L["On"], function(checked)
         Config:Set("sellHoldsCraftFirst", checked)
         if ns.SisterKeeps then ns.SisterKeeps:Forget() end
+        GreyQueueFromSell(widgets, checked)
         UI:RefreshActiveTab()
         if ns.PostPanel and ns.PostPanel.Refresh then ns.PostPanel:Refresh() end
     end, false)
     widgets.craftFirst:SetPoint("TOPLEFT", CONTROL_X, -2)
+
+    -- Off unless ticked (the owner said build it, 2026-11-23): a row Craft
+    -- First keeps back gets a Queue button, and Queue All shows by List
+    -- Next. Greyed while Craft First is off, since nothing is kept to queue.
+    local queueFromSellRow = CreateRow(pages.pricing, 1, L["Queue From Sell List:"],
+        L["Adds a Queue button to items worth more crafted, and a Queue All button above the list."])
+    widgets.queueFromSellRow = queueFromSellRow
+
+    widgets.queueFromSell = Widgets.CreateCheckbox(queueFromSellRow, L["On"], function(checked)
+        Config:Set("sellQueueFromList", checked)
+        if ns.PostPanel and ns.PostPanel.Refresh then ns.PostPanel:Refresh() end
+    end, false)
+    widgets.queueFromSell:SetPoint("TOPLEFT", CONTROL_X, -2)
 
     -- The old "Confirm before each listing" switch (confirmBeforePosting)
     -- never did anything and its saved value is left where it is. The Yes/No
@@ -1735,6 +1758,26 @@ local function Build(outer)
     end, { width = 150 })
     widgets.windowSize:SetPoint("TOPLEFT", CONTROL_X, 0)
 
+    -- Row Size (the owner said build it, 2026-11-21): roomy rows as always,
+    -- or the game's tighter ones so more fit. Read once, so it waits for
+    -- /reload as Text Size does. See Widgets.RowHeight.
+    local rowSizeRow = CreateRow(pages.general, 1, L["Row Size:"],
+        L["Compact fits more rows in each list. Type /reload to see it."])
+    widgets.rowSize = Widgets.CreateDropdown(rowSizeRow, {
+        { text = L["Roomy"], value = "roomy" },
+        { text = L["Compact"], value = "compact" },
+    }, function(value)
+        Config:Set("rowSize", value)
+        widgets.rowSizeReload:SetShown((value == "compact") ~= (Widgets.Compact and Widgets.Compact() or false))
+    end, { width = 110 })
+    widgets.rowSize:SetPoint("TOPLEFT", CONTROL_X, 0)
+    widgets.rowSizeReload = Widgets.CreateButton(rowSizeRow, L["Reload"], function()
+        if ReloadUI then ReloadUI() end
+    end, { width = 90, height = 20 })
+    FitButton(widgets.rowSizeReload)
+    ReloadUnder(rowSizeRow, widgets.rowSize, widgets.rowSizeReload)
+    widgets.rowSizeReload:Hide()
+
     local effectsRow = CreateRow(pages.general, 1, L["Effects:"])
 
     widgets.effects = Widgets.CreateDropdown(effectsRow, {
@@ -1808,7 +1851,7 @@ local function Build(outer)
         local row = CreateRow(pages.general, 2, label, description)
         local box = Widgets.CreateCheckbox(row, L["On"], function(checked)
             Config:Set(key, checked)
-        end, true)
+        end, key ~= "queueDoneSound")
         box:SetPoint("TOPLEFT", CONTROL_X, -2)
         widgets.sounds[key] = box
 
@@ -1870,6 +1913,12 @@ local function Build(outer)
         L["The coins as the mail report counts up, and the fanfare on a new record."])
     SoundRow("craftDoneSound", L["Crafting Finishes:"],
         L["A chime when a run of two or more crafts is done."])
+    -- Our own chime at the queue's last craft (2026-11-26), off unless ticked.
+    SoundRow("queueDoneSound", L["Queue Done Sound:"],
+        L["Plays a short sound when the last craft in the queue is made."],
+        function()
+            if ns.Crafting then pcall(ns.PlaySoundFile, ns.Crafting.QUEUE_DONE_SOUND, "Master") end
+        end)
     SoundRow("bagsFullSound", L["Bags Are Full:"],
         L["A warning the moment your last free bag slot fills."])
     SoundRow("disenchantSound", L["Disenchant Finds:"],
@@ -2909,6 +2958,8 @@ local function Refresh()
     widgets.sisterKeeps:SetChecked(Config:Get("sellHoldsSisterKeeps") == true)
     widgets.altKeeps:SetChecked(Config:Get("sellHoldsAltUpgrades") == true)
     widgets.craftFirst:SetChecked(Config:Get("sellHoldsCraftFirst") == true)
+    widgets.queueFromSell:SetChecked(Config:Get("sellQueueFromList") == true)
+    GreyQueueFromSell(widgets, Config:Get("sellHoldsCraftFirst") == true)
     widgets.verifyPrice:SetChecked(Config:Get("verifyPriceBeforePosting") ~= false)
     widgets.fastListing:SetChecked(Config:Get("fastListing") ~= false)
     widgets.askBeforeListing:SetChecked(Config:Get("askBeforeListing") == true)
@@ -2975,6 +3026,11 @@ local function Refresh()
     widgets.combineButtons:SetChecked(not ns.SharedMinimap or ns.SharedMinimap.Combined())
     local One = ns.TSTabs and ns.TSTabs.One()
     widgets.oneWindow:SetChecked(One ~= nil and One.On() == true)
+    if widgets.rowSize then
+        local rowSize = Config:Get("rowSize") == "compact" and "compact" or "roomy"
+        widgets.rowSize:SetValue(rowSize, true)
+        widgets.rowSizeReload:SetShown((rowSize == "compact") ~= (Widgets.Compact and Widgets.Compact() or false))
+    end
 
     -- The three sizes, and the one dragged to when it is none of them.
     local scale = UI.GetWindowScale and UI:GetWindowScale() or 1
@@ -2993,7 +3049,12 @@ local function Refresh()
     widgets.hideSaleChat:SetChecked(Config:Get("hideSaleChat") == true)
     widgets.goldAnHour:SetChecked(Config:Get("profitGoldAnHour") == true)
     for key, box in pairs(widgets.sounds) do
-        box:SetChecked(Config:Get(key) ~= false)
+        -- Queue Done Sound is off unless ticked; the rest on unless unticked.
+        if key == "queueDoneSound" then
+            box:SetChecked(Config:Get(key) == true)
+        else
+            box:SetChecked(Config:Get(key) ~= false)
+        end
     end
     widgets.muteSounds:SetChecked(ns.Muted and ns.Muted() or false)
     widgets.saleAlarm:Refresh()

@@ -176,11 +176,22 @@ local DEFAULTS = {
         -- (SisterKeeps:CraftReason). Never rename it.
         sellHoldsCraftFirst = false,
 
+        -- "Queue From Sell List" (2026-11-23, off unless ticked): a row
+        -- Craft First keeps back gets a Queue button on the Sell list, and
+        -- Queue All shows by List Next (UI/PostPanel.lua). Never rename it.
+        sellQueueFromList = false,
+
         -- "Show Equipment Upgrades" on Profit, Level Up and the Queue: a
         -- craft that is an upgrade for another character says so after its
         -- name (Upgrades:AltText). Off unless ticked (the owner,
         -- 2026-10-17). Never rename it.
         showAltUpgrades = false,
+
+        -- "Upgrades Only:" on Blizzard's profession window: the recipe list
+        -- shows only crafts Equipment calls an upgrade for the character
+        -- playing (UI/UpgradesOnly.lua). Off unless ticked (the owner,
+        -- 2026-11-22). Never rename it.
+        upgradesOnlyRecipes = false,
 
         -- Hide crafts that have hit their posted limit rather than showing
         -- them greyed out.
@@ -189,6 +200,11 @@ local DEFAULTS = {
         -- The craft pane's "Ignore max on hand" box: list every craft and let
         -- Add queue past the Keep in stock limit, without changing the limit.
         craftPaneIgnoreLimit = false,
+
+        -- The craft pane's "Upgrades Only:" box: list only the crafts that
+        -- make an upgrade for the character playing (the owner, 2026-11-24).
+        -- Its own box, apart from upgradesOnlyRecipes. Never rename it.
+        craftPaneUpgradesOnly = false,
 
         -- Side panels folded down to their title strip by the small button at
         -- their top left (UI/Collapse.lua). Remembered between sessions.
@@ -358,6 +374,12 @@ local DEFAULTS = {
         -- login, so a change waits for /reload. See UI/BlizzardLook.lua.
         windowStyle = "titanforged",
 
+        -- Row Size: "roomy" (the lists as they have always been) or
+        -- "compact" (the game's tighter rows, the owner said build it,
+        -- 2026-11-21). Read once, so a change waits for /reload. See
+        -- Widgets.RowHeight in UI/Widgets.lua.
+        rowSize = "roomy",
+
         -- Whether each setting's description sits under it on the Settings
         -- tab rather than in its tooltip (2026-10-08). The page showing
         -- there is kept too (settingsPage), but is not a setting to reset.
@@ -424,8 +446,12 @@ local DEFAULTS = {
         recipeBookWishlistFirst = true,
         -- Road to 300's "Pick By:" (2026-10-27): "lowest" ranks recipes by
         -- what their materials cost, "real" takes off what a craft sells
-        -- back for. Never rename it.
+        -- back for; "fewest" the fewest materials a point; "noah" no
+        -- auction house (2026-11-26). Never rename it.
         roadPickBy = "lowest",
+        -- Road to 300's "Stop At:" (2026-11-26): 150, 225 or 300, where the
+        -- road ends. Never rename it.
+        roadStopAt = 300,
 
         -- Keep the game's "A buyer has been found for your auction" lines out
         -- of chat. The sale still goes into the Sales tab (Data/Mail.lua's
@@ -472,6 +498,10 @@ local DEFAULTS = {
 
         -- A chime when a run of crafts (two or more) finishes.
         craftDoneSound = true,
+        -- Our own chime when the last craft in the queue is made
+        -- (2026-11-26). Off unless ticked. See Crafting:QueueDone. Never
+        -- rename it.
+        queueDoneSound = false,
         -- A warning when your bags fill up. See Logic/BagsFull.lua.
         bagsFullSound = true,
 
@@ -516,6 +546,11 @@ local DEFAULTS = {
         -- first, sub-crafts still before what they go into (2026-10-14).
         -- See Crafting:PickNext.
         craftFreesSpaceFirst = true,
+
+        -- The Queue tab's Sort By (2026-11-26): "mine" (today's order),
+        -- "profit", "perHour" or "bags". See Queue:SortBy. Account wide;
+        -- never rename it.
+        queueSortBy = "mine",
 
         -- Point out a material another of your characters can make for less
         -- than it costs to buy. Only a suggestion; the queue still buys it, so
@@ -702,8 +737,13 @@ local DEFAULTS = {
     -- recipeID -> the craft's name: recipes the player skipped on Road to
     -- 300 (a player asked, 2026-11-12: a vendor's limited recipe was sold
     -- out), so the road picks the next one. Account wide; only the road
-    -- reads it; never rename it. See RoadPlan:Skip.
+    -- reads it; never rename it. See RoadPlan:Skip. Skips since
+    -- 2026-11-26 are per character in roadSkippedBy; these still count.
     roadSkipped = {},
+
+    -- GUID -> { recipeID -> the craft's name }: recipes each character
+    -- skipped on Road to 300 (2026-11-26). Never rename it.
+    roadSkippedBy = {},
 
     -- recipeID -> the craft's name: crafts always made to go into another
     -- craft, whatever buying costs (2026-10-13, Make on the Level Up tab).
