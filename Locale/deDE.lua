@@ -3756,3 +3756,4 @@ L["Got prices for %d items from %s in your guild."] = "Preise für %d Gegenstän
 L["Got prices for %d items from %d players on your realm."] = "Preise für %d Gegenstände von %d Spielern auf deinem Realm bekommen."
 L["Got prices for %d items from 1 player on your realm."] = "Preise für %d Gegenstände von 1 Spieler auf deinem Realm bekommen."
 L["Got prices for 1 item from %s in your guild."] = "Preis für 1 Gegenstand von %s aus deiner Gilde bekommen."
+L["Confirm"] = "Bestätigen"

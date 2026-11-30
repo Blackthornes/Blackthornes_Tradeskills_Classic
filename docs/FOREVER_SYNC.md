@@ -3,7 +3,7 @@
 Where this Classic Era copy stands against Forever Tradeskills
 (`Blackthornes/Blackthornes_Tradeskills`). Forever is only ever read from here.
 
-Last Forever commit copied over: `d5455e9` (Forever main, 2026-11-14).
+Last Forever commit copied over: `665d9ff` (Forever main, 2026-11-22).
 The first copy was made from `94517cf` (Forever main, the merge of its
 PR #964, 2026-10-24). This copy was made from it with its history on
 2026-10-24.
@@ -106,6 +106,21 @@ Copied over since, one at a time:
   Not taken: `695619e` Buy Sets (the modern auction house) and `3671228`
   Ignore Deposit (Forever's deposit rework). Snipe, My Auctions, Auction
   Tracker, Legacy, writs and data refreshes were left out on purpose.
+
+- Forever catch-up of 2026-11-30, part one (the 2026-11-21 idea check,
+  the owner said do it): the Bought view, Post at Minimum Profit and its
+  trade goods fix, Minimums by Profession with a Disenchanting row, All
+  Recipes and Keep in Stock, the recipe wishlist, Used In tooltips, Craft
+  First, Craft Messages, Butler's Level Up materials, the guild and realm
+  Chat Notice, the other account's prices on the tooltip, the Profit:
+  choice on Recipes to Learn, smithing recipes sent to the right trainer,
+  the wrapped clock cooldown fix and Road to 300's fixes (owned materials,
+  no Get Everything row, recipes needing a standing left off, Edges and
+  Band). Era's silver rounding kept in every pick. Not taken: Snipe,
+  `30d252a`, `664f2af`, `42232e4` and `b401ad9` (Forever's trainer recipe
+  lines, `Logic/TrainerRecipes.lua`), `6345c35` (the yield hover, a
+  feature Era lacks), and the seen recipe vendors as places
+  (`VendorPins:RecipeSellers`).
 
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.

@@ -72,6 +72,12 @@ Forever addon. So:
   never the character playing). Never rename any of these. The rest of
   Forever main up to `d5455e9` came too; see `docs/FOREVER_SYNC.md` for
   what was taken and left out.
+- The 2026-11-30 catch-up (the owner said do it) brought over the
+  2026-11-21 and 2026-11-28 idea check work from Forever: Post at Minimum
+  Profit, Minimums by Profession, Craft First, Craft Messages, Chat Notice
+  (`sharedChatNotice`, off unless ticked), the other account's prices on
+  the tooltip, Road to 300's fixes and more; see `docs/FOREVER_SYNC.md`
+  for what was taken and left out. Never rename the new saved keys.
 - Calls to the other Blackthornes addons stay inside a pcall, and
   Tradeskills works on its own without them.
 - Not yet seen in an Era client. Read client calls in a pcall as everywhere
