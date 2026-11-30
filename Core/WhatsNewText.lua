@@ -5,14 +5,14 @@
 local _, ns = ...
 
 ns.WHATS_NEW = {
-    { version = "0.11.0", lines = {
-        "Road to 300 now covers Cooking, First Aid and Fishing.",
-        "The Sales tab has a By Item view.",
-        "The Sell list can hide items.",
-        "Item tooltips show what you paid.",
-        "Export and Import Prices.",
-        "Mute All Sounds quiets every Blackthornes sound at once.",
-        "Windows remember where you drag them.",
+    { version = "0.12.0", lines = {
+        "Post at Minimum Profit keeps listings above a profit you pick.",
+        "Minimums by Profession sets a lowest price for each profession.",
+        "A recipe wishlist keeps the recipes you want to learn.",
+        "Item tooltips say what an item is used in.",
+        "Road to 300 has Stop At, Fewest Materials and Skip on each step.",
+        "The queue can be sorted.",
+        "The Sell list has a Price History button.",
     } },
     { version = "0.10.0", lines = {
         "The auction house tabs now match the other Blackthornes add-ons.",
