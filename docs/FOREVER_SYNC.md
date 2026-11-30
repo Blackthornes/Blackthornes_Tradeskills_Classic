@@ -122,5 +122,21 @@ Copied over since, one at a time:
   feature Era lacks), and the seen recipe vendors as places
   (`VendorPins:RecipeSellers`).
 
+- Forever catch-up of 2026-11-30, part two (the 2026-11-28 idea check):
+  the game's Options AddOns list entry, Row Size, Upgrades Only in the
+  profession window and the queue, Queue from the Sell list, Road to 300
+  naming the city for Undercity, Thunder Bluff and Darnassus trainers,
+  Lowest After Selling, other specialties' and cooldown recipes left off
+  the road, Stop At, Fewest Materials, No Auction House, Skip and Queue To
+  on the road, recipes kept off before their skill (by the English name),
+  the Price History button on the Sell list, Queue Sort By and the Queue
+  Done Sound, and every material in the Recipes to Learn pane. Newest taken:
+  `6f7f381`. Not taken: `247415f` (packed price readings) and `a6b288d`
+  (Tidy Up), both needing Forever's flat price history; `56d51a2` (How This
+  Profit Adds Up), which leans on a run of Forever profit changes Era left
+  out; `272903c`, `c28b613` and `fb0566e` (Forever-only settings); the
+  Forever skill numbers and Legionite transmute in `8106ae6`; trainer
+  recipe lines, the enchant window and Snipe.
+
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.
