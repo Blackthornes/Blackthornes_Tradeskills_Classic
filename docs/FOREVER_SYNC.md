@@ -138,5 +138,25 @@ Copied over since, one at a time:
   Forever skill numbers and Legionite transmute in `8106ae6`; trainer
   recipe lines, the enchant window and Snipe.
 
+- Forever catch-up of 2026-11-30, part three (speed fixes and Butler's
+  calls): list rows placed and painted only when they changed, the Sell
+  list following on the next frame and not built again each second of a
+  scan, picking a tab doing less in one frame (Prices keeps its sorted
+  rows, Profit ranks a few recipes a frame, with its test), the Profit
+  search narrowing the ranking already worked out, windows following the
+  bags half a second after they settle, plain item names kept once worked
+  out, a sale's name matched without copying every recipe, and for the
+  sisters `Butler:Holdings()`'s `auctions`, `Butler:MakersOf`,
+  `Butler:Disenchanter` and `SetDisenchanter`, and `Prices:OnSale`. Newest
+  taken: `5d09c8c`. Not taken: `2d35e38` and `5de32df` (scans writing
+  prices over frames), which need Forever's own CommitScan; `e5b5502`,
+  `e4c996c`, `472d72b` and `d93b21e` (the Prices tab's search, movement and
+  row speed-ups), built on Forever's suffix rows Era's Prices tab lacks;
+  `3f0cbc1` and `48867ba` (Level Up and Disenchanting over frames), whose
+  tests lean on Forever-only screens; `06a2641` (Profit tab lists), on the
+  How This Profit Adds Up pane left out before; and `9ddf33b` and `f964029`
+  (Butler's Level Up materials and recipes for alts), which Butler Classic
+  does not ask for yet.
+
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.

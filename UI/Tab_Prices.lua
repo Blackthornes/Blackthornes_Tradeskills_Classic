@@ -148,8 +148,8 @@ local SortRows
 -- house). The sorted rows are now kept until something they are built from
 -- changes: the prices (Prices.changes, counted for stars, own prices and
 -- pruning too), a setting, the day the trend is measured from, or the
--- filters and sort. Kept rows get their age and suffix count read again,
--- since those move with the clock. Not kept while names are wanted (a
+-- filters and sort. Kept rows get their age read again,
+-- since it moves with the clock. Not kept while names are wanted (a
 -- search or a sort by name: names arrive late from the game) or under
 -- Reagents Only (it follows the recipes).
 local keptRows = { key = nil, rows = nil }
@@ -172,8 +172,6 @@ local function KeptRows(key)
     if keptRows.key ~= key or not keptRows.rows then return nil end
     for _, row in ipairs(keptRows.rows) do
         row.age = ns.Prices:GetAge(row.itemID) or math.huge
-        row.suffixCount = type(row.record.suffixes) == "table" and ns.Prices.SuffixCount
-            and ns.Prices:SuffixCount(row.itemID) or 0
         row.open = nil
     end
     return keptRows.rows
