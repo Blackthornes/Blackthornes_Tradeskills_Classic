@@ -179,12 +179,12 @@ config.minMarginPercent = 0
 
 -- The Disenchanting row in Minimums by Profession (2026-11-22) wins over
 -- the usual numbers; a blank box uses them.
-local own = { profit = 500 }
+local own = { profit = 300 }
 ns.Profit = { DisenchantMinimums = function()
     return own.profit or config.minProfit, own.margin or config.minMarginPercent
 end }
 deals, hidden = Disenchant:GetAuctionRows({ profitableOnly = true })
-check("the Disenchanting row's 500 holds the 474 chest back", Find(deals, 2001) == nil)
+check("the Disenchanting row's 300 holds the 260 chest back", Find(deals, 2001) == nil)
 check("the gloves still clear the row's number", Find(deals, 2003) ~= nil)
 check("and the held back count follows it", hidden >= 1)
 config.minProfit = 1000000

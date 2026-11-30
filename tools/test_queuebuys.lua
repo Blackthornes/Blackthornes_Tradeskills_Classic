@@ -231,7 +231,7 @@ Queue:SetRoadBuys(197, { [VIAL] = 5 }, "Tailoring")
 Queue:SetRoadBuys(171, {}, "Alchemy")
 check("nothing left takes this road's line off, never another road's",
     #ns.db.queueBuys == 1 and ns.db.queueBuys[1].forRoad == 197)
-check("a road line is never tied to a recipe to learn", #Queue:QueueLearned() == 0 and #ns.db.queueBuys == 1)
+check("a road line is never tied to a recipe to learn", Queue:QueueLearned() == 0 and #ns.db.queueBuys == 1)
 Queue:EnsureBuy(VIAL, 3, nil, { recipeID = BELT_RECIPE or 99, name = "Belt", crafts = 1 })
 Queue:SetRoadBuys(197, {}, "Tailoring")
 check("nor does it take a recipe's line off", #ns.db.queueBuys == 1 and ns.db.queueBuys[1].forRecipe ~= nil)
