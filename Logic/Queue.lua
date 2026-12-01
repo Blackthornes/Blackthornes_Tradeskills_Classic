@@ -49,7 +49,10 @@ function Queue:Find(recipeID, manualOnly)
     local fallbackIndex, fallback
 
     for index, entry in ipairs(self:GetAll()) do
-        if entry.recipeID == recipeID then
+        -- Only a craft on this realm and side: the other side's row of
+        -- the same craft is hidden, and adding to it, changing it or
+        -- taking it off would touch a row the player can't see.
+        if entry.recipeID == recipeID and self:InReach(entry) then
             -- A recipe can be both asked for and required by something
             -- else. The manual entry is the one the player controls.
             if not entry.isDependency then
@@ -87,9 +90,22 @@ end
 
 --- What the character playing owns of an item (bags, bank and mail), kept
 --- or not: Keep on This Character only stops an item leaving the
---- character, never its own crafts (the owner, 2026-11-29).
+--- character, never its own crafts (the owner, 2026-11-29). With "Keep
+--- Kept Items Out of Crafts:" on, the keep is held back here as it is on
+--- the materials list (KeepHere:ForCrafts), so the two agree: the list
+--- said to buy a kept part while the queue counted it and made none.
 local function SpareOwned(itemID)
-    return ns.Inventory:GetOwnedCount(itemID)
+    local inventory, keep = ns.Inventory, ns.KeepHere
+    if keep and keep.OutOfCrafts and keep.ForCrafts and inventory.GetBagCount
+        and inventory.GetBankCount and inventory.GetMailCount then
+        local ok, on = pcall(keep.OutOfCrafts, keep)
+        if ok and on then
+            local bags, bank, mail = keep:ForCrafts(itemID, inventory:GetBagCount(itemID),
+                inventory:GetBankCount(itemID), inventory:GetMailCount(itemID))
+            return (bags or 0) + (bank or 0) + (mail or 0)
+        end
+    end
+    return inventory:GetOwnedCount(itemID)
 end
 
 local function CharacterRecord(characterKey)
@@ -1399,11 +1415,29 @@ function Queue:Remove(recipeID)
 end
 
 function Queue:Clear()
+    -- Only the crafts on this realm and side: the other side's are hidden
+    -- here, and Clear All emptied them too. Not sure who is playing,
+    -- nothing is hidden and all of it goes.
     local queue = self:GetAll()
+    local kept, gone = false, {}
     for i = #queue, 1, -1 do
-        queue[i] = nil
+        if self:InReach(queue[i]) then
+            gone[Queue.EntryKey(queue[i])] = true
+            table.remove(queue, i)
+        else
+            kept = true
+        end
     end
-    if ns.db then ns.db.queueOrder = nil end
+    -- The saved order names rows by craft and crafter; the other side's
+    -- rows keep their places.
+    local order = ns.db and ns.db.queueOrder
+    if not kept or type(order) ~= "table" then
+        if ns.db then ns.db.queueOrder = nil end
+    else
+        for i = #order, 1, -1 do
+            if gone[order[i]] then table.remove(order, i) end
+        end
+    end
     -- Clear all empties the shopping list too, so nothing is left to buy
     -- for a list the player just threw away.
     self:ClearBuys()

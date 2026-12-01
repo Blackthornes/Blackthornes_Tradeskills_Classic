@@ -209,6 +209,28 @@ do
     check("this addon's switch is read by Butler", (KeepHere:OutOfCraftsSaved()), true)
 end
 
+print("")
+print("the switch on: a kept part you can make is queued to make")
+do
+    -- Found in a bug pass (2026-12-01): with the switch on, the materials
+    -- list left the kept cores out and said to buy one, while the queue
+    -- still counted them and queued no core to make.
+    Reset()
+    bank[CORE] = 3
+    bags[BAR] = 5
+    KeepHere:Set(CORE, 3)
+    KeepHere:SetOutOfCrafts(true)
+    Queue:Add(SCOPE_RECIPE, 1)
+    check("the kept cores are not held for the craft", Queue:HeldBy(nil, CORE), 0)
+    check("a core is queued to make", Queued(CORE_RECIPE), 1)
+    local line = Line(CORE)
+    check("and no core is on the list to buy", line and line.shortfall or 0, 0)
+
+    KeepHere:SetOutOfCrafts(false)
+    Queue:RebuildDependencies()
+    check("the switch off: the kept cores cover it again", Queued(CORE_RECIPE), 0)
+end
+
 _G.BlackthornesButler = nil
 ns.db.keepOnCharacter = nil
 
