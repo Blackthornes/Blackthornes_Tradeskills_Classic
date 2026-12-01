@@ -71,6 +71,8 @@ ns.RECIPE_BOOK = {
     [4] = { 164, 75, 3478, 1, 1, { COARSE, 2 }, "Coarse Grinding Stone", t = 200 },
     -- Taught by nobody: never on the road.
     [5] = { 164, 30, 9999, 1, 1, { BAR, 1 }, "Dropped Thing" },
+    -- Imperial Plate Belt: plans no trainer or vendor has, from a quest.
+    [16647] = { 164, 265, 12424, 1, 1, { BAR, 22 }, "Imperial Plate Belt" },
     -- Cooking: Classic's Basic Campfire, Forever's remade one (grey at 5)
     -- and Roasted Kodo Meat, known, from meat nobody lists.
     [818] = { 185, 1, 0, 1, 1, { 4470, 1 }, "Basic Campfire", s = 1 },
@@ -78,7 +80,7 @@ ns.RECIPE_BOOK = {
     [6414] = { 185, 35, 5474, 2, 2, { 5467, 1, 2678, 1 }, "Roasted Kodo Meat" },
     [8604] = { 185, 1, 6888, 1, 1, { 6889, 1, 2678, 1 }, "Herb Baked Egg", s = 1 },
   },
-  ITEMS = {},
+  ITEMS = { [12688] = { 16647, 12000 } },
 }
 ns.LEARN_SPOTS = {
   SKILLS = {
@@ -87,6 +89,7 @@ ns.LEARN_SPOTS = {
     [3] = { 35, 120, 150 },
     [4] = { 75, 300, 310 },
     [5] = { 30, 300, 310 },
+    [16647] = { 265, 285, 305 },
     [818] = { 1, 25, 75 },
     [6414] = { 35, 75, 115 },
     [8604] = { 1, 45, 85 },
@@ -104,7 +107,7 @@ ns.LEARN_SPOTS = {
   VENDORS = {},
 }
 
-local prices = { [BAR] = 20, [ROUGH] = 5, [COARSE] = 3, [4470] = 1, [2678] = 1 }
+local prices = { [BAR] = 20, [ROUGH] = 5, [COARSE] = 3, [4470] = 1, [2678] = 1, [12359] = 100 }
 ns.Prices = { GetValue = function(_, id) return prices[id] end, scanCount = 1 }
 ns.Vendor = {
   GetUnitPrice = function() return nil end,
@@ -760,7 +763,7 @@ check("1 to 75 is a catch a point", Road.FishCatches(1, 75), 74)
 check("75 to 100 takes more", Road.FishCatches(75, 100), 37)
 local fishPlan = Road.FishPlan({ skill = 95, max = 150, level = 15, side = "A", race = "Human",
   farmer = false, owned = {} })
-check("eight steps: four ranks, four zones", #fishPlan.steps, 8)
+check("nine steps: four ranks, five zones", #fishPlan.steps, 9)
 check("a fishing plan", fishPlan.fishing, true)
 check("Apprentice done", fishPlan.steps[1].done, true)
 check("Elwynn done", fishPlan.steps[2].done, true)
@@ -778,7 +781,7 @@ check("then Stranglethorn Vale", stv.zone, "Stranglethorn Vale")
 check("a lure for the vale", stv.lure ~= nil and not stv.lure.cover, true)
 check("the best one you can buy", stv.lure and stv.lure.item, 6532)
 check("book step is a book", fishPlan.steps[5].how.kind, "book")
-check("quest step locked at 15", fishPlan.steps[7].locked, true)
+check("quest step locked at 15", fishPlan.steps[8].locked, true)
 check("no queue for fishing", fishPlan.pickBy, "lowest")
 check("hours at least 1", Road.FishHours(fishPlan) >= 1, true)
 
@@ -792,7 +795,7 @@ local valeWords = Road.Texts(stv, "Fishing", 15, 356)
 check("not current: no chip", valeWords.chip, nil)
 check("lure tip", valeWords.tip, "Fish get away here until you reach 130. Put on a item 6532 (+75) first.")
 check("trainer title", Road.Texts(fishPlan.steps[1], "Fishing", 15, 356).title, "Train Apprentice Fishing")
-local quest = Road.Texts(fishPlan.steps[7], "Fishing", 15, 356)
+local quest = Road.Texts(fishPlan.steps[8], "Fishing", 15, 356)
 check("quest chip", quest.chip, "Level 35")
 check("quest says your level", quest.lines[#quest.lines], "You're level 15.")
 
@@ -810,6 +813,106 @@ check("a lure in the bags first", paced.steps[6].lure.item, 6530)
 check("says how many you have", Road.Texts(paced.steps[6], "Fishing", 15, 356).tip,
   "Fish get away here until you reach 130. Put on a item 6530 (+50) first. You have 4.")
 check("never a spot it doesn't know", Road:PlaceFor(westfall, 356), nil)
+
+do
+print("\nfishing: the far zones")
+-- Dustwallow Marsh by Nat Pagle from 150 to 225, then Tanaris to 300,
+-- where every guide fishes (the owner said build it, 2026-12-01).
+local farPlan = Road.FishPlan({ skill = 140, max = 300, level = 60, side = "A", race = "Human",
+  farmer = false, owned = {} })
+local farZones = {}
+for _, step in ipairs(farPlan.steps) do
+  if step.kind == "fish" then farZones[#farZones + 1] = step.zone .. " " .. step.from .. "-" .. step.to end
+end
+check("the vale to 150", farZones[3], "Stranglethorn Vale 140-150")
+check("Dustwallow Marsh 150 to 225", farZones[4], "Dustwallow Marsh 150-225")
+check("Tanaris 225 to 300", farZones[5], "Tanaris 225-300")
+check("Dustwallow comes before the Artisan quest", farPlan.steps[7].zone, "Dustwallow Marsh")
+check("its fish need 130", farPlan.steps[7].reach, 130)
+check("Tanaris's need 205", farPlan.steps[9].reach, 205)
+-- Feralas instead, when your own casts say you fish there and not in Tanaris.
+local hadFarmerFishing = Road.FarmerFishing
+Road.FarmerFishing = function(zone) if zone == "Feralas" then return { seconds = 15 } end end
+local feralasPlan = Road.FishPlan({ skill = 140, max = 300, level = 60, side = "A", race = "Human", owned = {} })
+check("Feralas when you fish there", feralasPlan.steps[9].zone, "Feralas")
+Road.FarmerFishing = hadFarmerFishing
+
+print("\nrecipes a quest teaches")
+-- The owner said build it (2026-12-01): Blacksmithing stopped at 260 for
+-- a player with no specialty; Imperial Plate comes from Derotain
+-- Mudsipper's quests.
+local function QuestCandidate()
+  for _, c in ipairs(Road:Candidates(164)) do if c.record.recipeID == 16647 then return c end end
+end
+local questBelt = QuestCandidate()
+check("Imperial Plate Belt is offered", questBelt ~= nil, true)
+local questPlace = questBelt and questBelt.place or {}
+check("learned from a quest", questPlace.kind, "quest")
+check("start with A Blue Light Bargain", questPlace.title, "A Blue Light Bargain")
+check("from Derotain Mudsipper", questPlace.name, "Derotain Mudsipper")
+check("in Tanaris", questPlace.zone, "Tanaris")
+check("not the last quest yet", questPlace.last, false)
+check("the bars are its price", questPlace.price, 20 * 100)
+check("level 50", questPlace.level, 50)
+local questRoad = Road:Plan({ line = 164, skill = 265, max = 300, level = 45, owned = {},
+  candidates = { { record = questBelt.record, known = false, place = questPlace,
+    price = { cost = 440, reagents = { { itemID = BAR, quantity = 22, unit = 20 } } } } } })
+local questStep
+for _, step in ipairs(questRoad.steps) do
+  if step.kind == "craft" and not step.done then questStep = questStep or step end
+end
+check("the road takes it", questStep and questStep.recipeID, 16647)
+check("past 260", questStep and questStep.to > 265, true)
+check("locked below level 50", questStep and questStep.locked, true)
+local questWords = questStep and Road.Texts(questStep, "Blacksmithing", 45, 164) or { lines = {} }
+local function HasLine(words, want)
+  for _, line in ipairs(words.lines) do if line == want then return true end end
+  return false
+end
+check("chip says the level", questWords.chip, "level 50")
+check("start line", HasLine(questWords, "Start with the quest A Blue Light Bargain from Derotain Mudsipper in Tanaris."), true)
+check("quest line", HasLine(questWords,
+  "You don't know this recipe yet. Do the quest Imperial Plate Belt for Derotain Mudsipper in Tanaris to get it."), true)
+check("what they ask for", HasLine(questWords, "They ask for 20 item 12359."), true)
+check("your level", HasLine(questWords, "You're level 45."), true)
+check("show the way goes to the quest giver", Road:PlaceFor(questStep, 164) and Road:PlaceFor(questStep, 164).name,
+  "Derotain Mudsipper")
+-- With A Blue Light Bargain done, the belt's own quest is next.
+local questsDone = { [7652] = true }
+C_QuestLog = { IsQuestFlaggedCompleted = function(id) return questsDone[id] == true end }
+local nextPlace = Road.QuestPlace(questBelt.record)
+check("then the belt's own quest", nextPlace and nextPlace.title, "Imperial Plate Belt")
+check("the last one", nextPlace and nextPlace.last, true)
+C_QuestLog = nil
+local atLevel = Road:Plan({ line = 164, skill = 265, max = 300, level = 60, owned = {},
+  candidates = { { record = questBelt.record, known = false, place = questPlace,
+    price = { cost = 440, reagents = { { itemID = BAR, quantity = 22, unit = 20 } } } } } })
+local atLevelStep
+for _, step in ipairs(atLevel.steps) do
+  if step.kind == "craft" and not step.done then atLevelStep = atLevelStep or step end
+end
+check("not locked at 60", atLevelStep and atLevelStep.locked, nil)
+-- With no side the quest can't be placed: off the road.
+local hadFaction = UnitFactionGroup
+UnitFactionGroup = function() return nil end
+check("no side, no quest", Road.QuestPlace(questBelt.record), nil)
+UnitFactionGroup = hadFaction
+
+print("\nwhere the road stops")
+check("a road past its last recipe names the way past", Road.StuckText(small),
+  "The road stops at 80. Past here, recipes drop from mobs or come from quests. Find one to go on.")
+check("a road that goes all the way says nothing", Road.StuckText({ stop = 300 }), nil)
+local hadOff, hadAny = Road.specialtyOff[164], ns.LearnNext.HasAnySpecialty
+Road.specialtyOff[164] = 3
+ns.LearnNext.HasAnySpecialty = function() return false end
+check("with specialty recipes left off, a specialty", Road.StuckText({ stuck = 260, stop = 300, line = 164 }),
+  "The road stops at 260. Learn a specialty to get more recipes.")
+ns.LearnNext.HasAnySpecialty = function() return true end
+check("a specialist gets the plain words", Road.StuckText({ stuck = 260, stop = 300, line = 164 }),
+  "The road stops at 260. Past here, recipes drop from mobs or come from quests. Find one to go on.")
+Road.specialtyOff[164], ns.LearnNext.HasAnySpecialty = hadOff, hadAny
+
+end
 
 print("\nskip a recipe")
 local function HasCandidate(id)
@@ -981,10 +1084,11 @@ for _, step in ipairs(alone.steps) do if step.tier == "easy" and not step.done t
 check("a green step says some crafts", Road.Texts(greenStep, "Engineering", 15, 202).chip, "some crafts")
 
 -- A green craft is left for when nothing orange or yellow is there, even
--- when it is cheaper a point.
+-- when it is a bit cheaper a point (green 1 / 0.47 = 2.1 a point at 46,
+-- yellow 3).
 local dearer = { recipeID = 3920, name = "Dearer", skill = 1, yellow = 50, grey = 90,
   reagents = { { itemID = BAR, quantity = 1 } } }
-local both = OnlyPlan({ Priced(dynamite, 1), Priced(dearer, 50) }, 46)
+local both = OnlyPlan({ Priced(dynamite, 1), Priced(dearer, 3) }, 46)
 local first
 for _, step in ipairs(both.steps) do
   if not step.done and step.kind == "craft" then first = first or step end
@@ -995,6 +1099,48 @@ for _, step in ipairs(both.steps) do
   if not step.done and step.tier == "easy" and step.from < 70 then greenEarly = true end
 end
 check("no green step while a yellow one is there", greenEarly, false)
+
+do
+-- But a green craft far cheaper a point wins, its chance counted (the
+-- owner said build it, 2026-12-01: Leatherworking at 295 took 8 Heavy
+-- Scorpid Helms, about 228g, over about 13 Runic Leather Headbands, 45g).
+local farBoth = OnlyPlan({ Priced(dynamite, 100), Priced(dearer, 50000) }, 46)
+local farFirst
+for _, step in ipairs(farBoth.steps) do
+  if not step.done and step.kind == "craft" then farFirst = farFirst or step end
+end
+check("a green craft far cheaper a point wins", farFirst and farFirst.recipeID, 3919)
+check("and says some crafts", farFirst and Road.Texts(farFirst, "Engineering", 15, 202).chip, "some crafts")
+-- Far cheaper, but a point saves only copper: not worth the extra crafts.
+local pennies = OnlyPlan({ Priced(dynamite, 1), Priced(dearer, 50) }, 46)
+local penniesFirst
+for _, step in ipairs(pennies.steps) do
+  if not step.done and step.kind == "craft" then penniesFirst = penniesFirst or step end
+end
+check("not for a few copper a point", penniesFirst and penniesFirst.recipeID, 3920)
+-- Fewest Materials keeps green for last.
+local fewestBoth = Road:Plan({ line = 164, skill = 46, max = 75, level = 15, owned = {}, pickBy = "fewest",
+  candidates = { Priced(dynamite, 100), Priced(dearer, 50000) } })
+local fewestFirst
+for _, step in ipairs(fewestBoth.steps) do
+  if not step.done and step.kind == "craft" then fewestFirst = fewestFirst or step end
+end
+check("Fewest Materials keeps green for last", fewestFirst and fewestFirst.recipeID, 3920)
+-- Their colours as Data/LearnSpots.lua has them: at 295 the helm is
+-- yellow (green from 300), the headband green (from 295).
+local helm = { recipeID = 19088, name = "Heavy Scorpid Helm", skill = 295, yellow = 290, grey = 310,
+  reagents = { { itemID = BAR, quantity = 1 } } }
+local band = { recipeID = 19082, name = "Runic Leather Headband", skill = 290, yellow = 285, grey = 305,
+  reagents = { { itemID = BAR, quantity = 1 } } }
+local lw = Road:Plan({ line = 165, skill = 295, max = 300, level = 60, owned = {},
+  candidates = { Priced(helm, 285000), Priced(band, 34000) } })
+local lwFirst
+for _, step in ipairs(lw.steps) do
+  if not step.done and step.kind == "craft" then lwFirst = lwFirst or step end
+end
+check("295 to 300: the cheap green headband", lwFirst and lwFirst.recipeID, 19082)
+check("the headband is green there", lwFirst and lwFirst.tier, "easy")
+end
 
 -- What the game's window showed wins over the book.
 check("the book agrees: the same record", Road.Agree(dynamite, { tier = "medium", skill = 40 }), dynamite)

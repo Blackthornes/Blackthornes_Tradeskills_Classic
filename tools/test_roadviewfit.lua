@@ -68,6 +68,14 @@ check("more skipped", RV.SkippedText({ "A", "B" }), "Skipped: A, B.")
 check("the foot says it", RV.FootText({ saved = 0 }, { "A" }), "Skipped: A.")
 check("under what you own", RV.FootText({ saved = 50 }, { "A" }), "What you own already takes off 50c.\nSkipped: A.")
 check("no line with none skipped", RV.FootText({ saved = 0 }, {}), "")
+-- Where the road stops shows even when what you own took something off
+-- (the owner said build it, 2026-12-01: it hid behind that line).
+check("the stop under what you own", RV.FootText({ saved = 50, stuck = 260 }, {}),
+  "What you own already takes off 50c.\nNothing found to level past 260 yet.")
+local hadRoad = ns.RoadPlan
+ns.RoadPlan = { StuckText = function(plan) return "The road stops at " .. plan.stuck .. "." end }
+check("the road's own words for the stop", RV.FootText({ saved = 0, stuck = 260 }, {}), "The road stops at 260.")
+ns.RoadPlan = hadRoad
 
 print("\nthe foot names the stop")
 check("crafts and gold to the stop", RV.TotalText({ stop = 225, crafts = 14, total = 42100 }),
