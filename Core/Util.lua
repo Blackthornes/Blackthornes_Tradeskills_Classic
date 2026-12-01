@@ -208,6 +208,11 @@ end
 
 local workerFrame = CreateFrame("Frame", "BlackthornesTSWorkerFrame")
 local activeWorkers = {}
+local startCount = 0
+-- Which of the running workers takes the first turn this frame.
+local firstTurn = 0
+-- A copy of the list each frame, so a handler can start or cancel workers.
+local stepList = {}
 
 local workerProto = {}
 workerProto.__index = workerProto
@@ -218,6 +223,9 @@ function workerProto:Start(items)
     self.index = 0
     self.running = true
     self.startedAt = GetTime()
+    -- Its place in the round the frame steps the running workers in.
+    startCount = startCount + 1
+    self.startOrder = startCount
     activeWorkers[self] = true
     workerFrame:Show()
     return self
@@ -243,8 +251,12 @@ function workerProto:GetProgress()
     return Util.Clamp(self.index / total, 0, 1)
 end
 
-local function StepWorker(worker)
+-- `frameDeadline`: when the frame's time for every worker together is up.
+-- A worker stops at its own limit or the frame's, whichever comes first,
+-- and always handles at least one item, so none sits a frame out.
+local function StepWorker(worker, frameDeadline)
     local deadline = debugprofilestop() + worker.budgetMs
+    if frameDeadline and frameDeadline < deadline then deadline = frameDeadline end
     local items = worker.items
     local total = #items
 
@@ -275,19 +287,56 @@ local function StepWorker(worker)
     end
 end
 
+local function ByStart(a, b)
+    return (a.startOrder or 0) < (b.startOrder or 0)
+end
+
 workerFrame:SetScript("OnUpdate", function()
     if not next(activeWorkers) then
         workerFrame:Hide()
         return
     end
 
+    -- Step a copy of the list. A worker's handlers may start or cancel
+    -- workers (itself too), and adding a key to a table while pairs() walks
+    -- it raises "invalid key to 'next'".
+    local n = 0
     for worker in pairs(activeWorkers) do
-        if worker.running then
-            StepWorker(worker)
-        else
-            activeWorkers[worker] = nil
+        n = n + 1
+        stepList[n] = worker
+    end
+
+    -- One frame's time for all of them together: the largest limit among
+    -- those running. Each used to spend its own whole limit in the same
+    -- frame, a scan's 8 ms and a list's 4 on top of each other. One worker
+    -- alone spends what it always did.
+    local limit = 0
+    for i = 1, n do
+        local budget = stepList[i].budgetMs or 0
+        if budget > limit then limit = budget end
+    end
+    local frameDeadline = n > 1 and (debugprofilestop() + limit) or nil
+
+    -- In the order they started, a different one first each frame, so the
+    -- first turn's larger share goes round.
+    if n > 1 then
+        table.sort(stepList, ByStart)
+        firstTurn = firstTurn % n + 1
+    else
+        firstTurn = 1
+    end
+
+    for turn = 0, n - 1 do
+        local worker = stepList[(firstTurn - 1 + turn) % n + 1]
+        if activeWorkers[worker] then
+            if worker.running then
+                StepWorker(worker, frameDeadline)
+            else
+                activeWorkers[worker] = nil
+            end
         end
     end
+    for i = 1, n do stepList[i] = nil end
 end)
 
 workerFrame:Hide()

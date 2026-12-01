@@ -315,6 +315,28 @@ function Prices:TouchedSince(since)
     return items
 end
 
+--- What the lists read for an item that someone else's price can move:
+--- its value, cheapest listing and lowest price, as Prices:GetValue gives
+--- them. Read before a shared price is stored and handed to SharedMoved
+--- after.
+function Prices:SharedAnswer(itemID)
+    return self:GetValue(itemID) or false, self:GetValue(itemID, "lowest") or false,
+        self:GetValue(itemID, "min") or false
+end
+
+--- A guildmate's, the realm's or the other account's price for `itemID`
+--- was stored. Counted as a change only when it moved what SharedAnswer
+--- read before: these come in all day, a message at a time, and most are
+--- for items a fresh scan of your own already prices, so they change
+--- nothing on screen. Each one used to count, and the auction house's Sell
+--- list was built again for it. True when it moved.
+function Prices:SharedMoved(itemID, value, lowest, min)
+    local a, b, c = self:SharedAnswer(itemID)
+    if a == value and b == lowest and c == min then return false end
+    self:Touch(itemID)
+    return true
+end
+
 --- Is this a ladder that can be walked: pairs of a credible price and a
 --- count above 0, cheapest first?
 local function ValidLadder(ladder)
