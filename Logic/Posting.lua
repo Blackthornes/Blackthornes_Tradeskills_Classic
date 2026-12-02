@@ -1426,6 +1426,11 @@ function Posting:GetPostable(opts)
             local noted = note ~= nil and sellable and count and count > 0
             if noted then heldAll = note end
 
+            -- Tradeskills' own waits (Keep Listed full, When Cheaper Wait,
+            -- usually sells for more): Show Waiting unticked hides these as
+            -- well as Butler's (a player's report, 2026-12-02).
+            local waiting = heldWaits and not noted or nil
+
             if sellable and count > 0 and (price or not needsPrice or noted)
                     and (opts.showHeld or noted or not heldAll) and (not toVendor or noted) then
                 lines[#lines + 1] = {
@@ -1466,6 +1471,7 @@ function Posting:GetPostable(opts)
                     -- Left out of List all for the Sell tab's own reasons
                     -- (opts.showNoted), not another addon's keep.
                     noted = noted or nil,
+                    waiting = waiting,
                     kept = kept,
                     keptWhy = keptWhy,
                     -- The copy itself when it has a random suffix: the item

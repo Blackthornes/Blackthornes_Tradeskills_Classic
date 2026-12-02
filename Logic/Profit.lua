@@ -638,8 +638,15 @@ function Profit:ChooseRivalPostPrice(itemID, knownCost, link)
     end
 
     local recipeID = ns.Cost:FindAnyRecipeForItem(itemID)
-    local recipe = recipeID and ns.Recipes:GetAny(recipeID)
-    local cost = recipeID and ns.Cost:GetCraftCost(recipeID)
+
+    -- Nothing makes it (a drop, a looted green): there is no cost to lose
+    -- money against, so Undercut By applies as set. Holding drops at the
+    -- cheapest rival's price ignored the player's own setting (a player's
+    -- report, 2026-12-02).
+    if not recipeID then return underPrice, "undercut", nil, uncertain end
+
+    local recipe = ns.Recipes:GetAny(recipeID)
+    local cost = ns.Cost:GetCraftCost(recipeID)
     local profit = ProfitAtPrice(recipe, cost, underPrice)
 
     if not profit then
