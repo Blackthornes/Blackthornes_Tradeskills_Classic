@@ -350,6 +350,20 @@ local OWN_SPECIALTY = {}
 for name in pairs(WEAPON_CRAFTS) do OWN_SPECIALTY[name] = "weapon" end
 for name in pairs(ARMOR_CRAFTS) do OWN_SPECIALTY[name] = "armor" end
 
+-- The specialty each specialist trainer teaches (2026-12-02: Butler sent a
+-- leatherworker without Elemental to Brumn Winterhoof, an Elemental
+-- trainer). They train only those who have it, so nobody else is sent.
+LearnNext.SPECIALIST_OF = {
+    ["Brumn Winterhoof"] = "elemental", ["Sarah Tanner"] = "elemental",
+    ["Peter Galen"] = "dragonscale", ["Thorkaf Dragoneye"] = "dragonscale",
+    ["Caryssia Moonhunter"] = "tribal", ["Se'Jib"] = "tribal",
+    ["Tinkmaster Overspark"] = "gnomish", ["Oglethorpe Obnoticus"] = "gnomish",
+    ["Nixx Sprocketspring"] = "goblin", ["Vazario Linkgrease"] = "goblin",
+}
+for name, crafts in pairs(LearnNext.SPECIALISTS[164]) do
+    LearnNext.SPECIALIST_OF[name] = (crafts == WEAPON_CRAFTS and "weapon") or (crafts == ARMOR_CRAFTS and "armor") or nil
+end
+
 local hasMemo   -- [key] = true/false, until the spells change
 local nameMemo  -- [key] = the specialty's name in the client's language
 
@@ -497,6 +511,27 @@ function LearnNext.OnSpellsChanged()
     local before = hasMemo and Signature()
     hasMemo = nil
     if before ~= Signature() then LearnNext.specialtyVersion = LearnNext.specialtyVersion + 1 end
+    LearnNext.SaveSpecialties()
+end
+
+--- Keep the character playing's specialties on its record, so a recipe
+--- that needs one is mailed only to an alt that has it (AltLevelUp).
+--- Under its GUID only; written only when they changed.
+function LearnNext.SaveSpecialties()
+    pcall(function()
+        local config = ns.Config
+        local key = config and config.GetCharacterKey and config:GetCharacterKey()
+        local records = ns.db and ns.db.characters
+        if type(key) ~= "string" or not key:find("^Player%-") or type(records) ~= "table" then return end
+        local record = records[key]
+        if type(record) ~= "table" then return end
+        local now, same = {}, type(record.specialties) == "table"
+        for name in pairs(LearnNext.SPECIALTIES) do
+            if LearnNext.HasSpecialty(name) then now[name] = true end
+            if same and (record.specialties[name] == true) ~= (now[name] == true) then same = false end
+        end
+        if not same then record.specialties = now end
+    end)
 end
 
 --- For the probe: each specialty, its name in the client and whether the
@@ -575,7 +610,10 @@ function LearnNext:Place(record)
                     mapID = seen and seen.mapID, price = record.trainerCost,
                 })
                 local pattern = specialists[row[1]]
-                if pattern == nil then
+                local teaches = LearnNext.SPECIALIST_OF[row[1]]
+                if teaches and not LearnNext.HasSpecialty(teaches) then -- luacheck: ignore
+                    -- Left out: a specialist trains only their own specialists.
+                elseif pattern == nil then
                     plain[#plain + 1] = place
                 elseif OwnRecipe(pattern, record.name) then
                     own[#own + 1] = place
@@ -1011,6 +1049,7 @@ function LearnNext:WhereFor(recipeID)
     if not (book and book.Get) then return nil end
     local ok, record = pcall(book.Get, book, tonumber(recipeID))
     if not ok or type(record) ~= "table" then return nil end
+    if LearnNext.WrongSpecialty(record) then return nil end
     local placed, place = pcall(self.Place, self, record)
     if not placed or not place then return nil end
     return {
@@ -1027,6 +1066,8 @@ function LearnNext:ShowTheWayFor(recipeID)
     if not (book and book.Get) then return false end
     local ok, record = pcall(book.Get, book, tonumber(recipeID))
     if not ok or type(record) ~= "table" then return false end
+    -- Never the way to a recipe for a specialty the character lacks.
+    if LearnNext.WrongSpecialty(record) then return false end
     local place = self:Place(record)
     if not place then return false end
     return self:ShowTheWay({

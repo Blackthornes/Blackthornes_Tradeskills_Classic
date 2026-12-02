@@ -2184,7 +2184,8 @@ end
 local function LearnCost()
     local book, skillUp = ns.RecipeBook, ns.SkillUp
     if not (book and skillUp and book.GetAll and skillUp.ReadSkillLevels) then return nil end
-    local key = (SelfKey() or "?") .. ":" .. RecipesStamp()
+    local key = (SelfKey() or "?") .. ":" .. RecipesStamp() .. ":"
+        .. tostring(ns.LearnNext and ns.LearnNext.specialtyVersion or 0)
     if learnCost and learnCostKey == key and Now() - (learnCostAt or 0) < LEARN_COST_SECONDS then
         return learnCost
     end
@@ -2205,8 +2206,12 @@ local function LearnCost()
     for _, record in pairs(records) do
         local line = classic(record.skillLineID)
         local skill, needs = skills[line], record.skill
+        -- Never a recipe for another specialty, nor one only another
+        -- specialty's trainer teaches (2026-12-02).
         if skill and knowsSome[line] and needs and needs <= skill and record.trainerCost
-            and not record.starter and not book:KnowsIt(record) then
+            and not record.starter and not book:KnowsIt(record)
+            and not (LearnNext and LearnNext.WrongSpecialty and LearnNext.WrongSpecialty(record))
+            and not (LearnNext and LearnNext.Place and not LearnNext:Place(record)) then
             local tier = LearnNext and LearnNext.Tier and LearnNext.Tier(record, skill) or "unknown"
             if tier == "unknown" and LearnNext and skill >= needs + (LearnNext.UNKNOWN_GREY or 75) then
                 tier = "trivial"

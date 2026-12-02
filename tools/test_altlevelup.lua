@@ -176,6 +176,38 @@ check("the one playing can learn it now: kept here", Butler:RecipeFor(BAG), nil)
 records[ME].professions = { prof("Mining", 186, 120) }
 check("not a recipe: nothing", Butler:RecipeFor(LINEN), nil)
 
+-- Specialties (2026-12-02: Butler sent a leatherworker without Elemental to
+-- an Elemental trainer). A recipe that needs a specialty goes only to an
+-- alt that has it, as last seen while it played, and the one playing
+-- keeps it only with it.
+do
+  local wrong = true
+  ns.LearnNext = {
+    SPECIALTIES = { elemental = { 165, 10658, "Elemental Leatherworking" },
+      weapon = { 164, 9787, "Weaponsmith" }, sword = { 164, 17039, "Master Swordsmith", "weapon" } },
+    NeedsSpecialty = function(r) return r and r.recipeID == 200 and "elemental" or nil end,
+    WrongSpecialty = function(r) return r and r.recipeID == 200 and wrong end,
+  }
+  check("no alt with the specialty: nobody can learn it", #Alt:CanLearn(BOOK[200]), 0)
+  check("no recipe mail", Butler:RecipeFor(BAG), nil)
+  records[MIRA].specialties = { elemental = true }
+  local can = Alt:CanLearn(BOOK[200])
+  check("the alt with it can", #can == 1 and can[1].name, "Mira Ashvale")
+  check("the recipe goes to it", (Butler:RecipeFor(BAG) or {}).to, "Mira Ashvale")
+  records[MIRA].specialties = nil
+  check("a master's specialty counts for the one it builds on",
+    Alt.HasSpecialty({ record = { specialties = { sword = true } } }, "weapon"), true)
+  check("and not the other way", Alt.HasSpecialty({ record = { specialties = { weapon = true } } }, "sword"), false)
+  records[ME].professions = { prof("Tailoring", 197, 120) }
+  records[MIRA].specialties = { elemental = true }
+  check("the one playing without it doesn't keep it", (Butler:RecipeFor(BAG) or {}).to, "Mira Ashvale")
+  wrong = false
+  check("the one playing with it keeps it", Butler:RecipeFor(BAG), nil)
+  records[MIRA].specialties = nil
+  records[ME].professions = { prof("Mining", 186, 120) }
+  ns.LearnNext = nil
+end
+
 -- Smooth play: with timers, the first answer is nil and comes a few
 -- recipes a frame; Butler is told once a new one is in.
 local queued, told = {}, 0
