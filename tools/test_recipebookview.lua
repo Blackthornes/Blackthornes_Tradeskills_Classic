@@ -588,5 +588,37 @@ do
   ns.Profit = savedPick
 end
 
+print("\nthe valued list is kept while nothing it reads moved")
+-- A player's clip (2026-12-02): every show of Learn Next (the window opening
+-- on it, the Level Up tab or the view picked) valued every recipe again, a
+-- stall each time. Showing it again with nothing changed must value nothing.
+do
+  local savedList, savedTime = ns.RecipeBook.List, time
+  local clock = 6000000
+  time = function() return clock end
+  local valued = 0
+  ns.RecipeBook.List = function() valued = valued + 1 return rows end
+  ns.Prices = ns.Prices or {}
+  local savedChanges = ns.Prices.changes
+  ns.Prices.changes = 1
+  local kept = View.New({ order = "skill" })
+  kept.Build(Frame())
+  kept.Refresh()
+  check("the first show values the recipes", valued, 1)
+  kept.Refresh(); kept.Refresh()
+  check("showing it again values nothing", valued, 1)
+  check("and still lists every row", #kept._widgets.list.data, #rows)
+  ns.Prices.changes = 2
+  kept.Refresh()
+  check("a price that moved values them again", valued, 2)
+  kept._state.search = "boots"
+  kept.Refresh()
+  check("so does a new search", valued, 3)
+  clock = clock + View.KEEP_SECONDS
+  kept.Refresh()
+  check("and a minute passing, all the same", valued, 4)
+  ns.RecipeBook.List, time, ns.Prices.changes = savedList, savedTime, savedChanges
+end
+
 if failures > 0 then error(("%d recipes view check(s) failed"):format(failures)) end
 print("\n  recipes to learn view: all checks passed")

@@ -145,6 +145,52 @@ function RecipeBookView.GraphLines(detail, graph)
         and L["Star this item to save its cheapest price every hour."] or "")
 end
 
+-- Every show of the view (the window opening on it, its tab or view
+-- picked) valued all of about 2,350 recipes again, though nothing they
+-- read had moved: 30 ms or more a time once the vendor lookups were fixed
+-- (a player's clip, 2026-12-02). The valued list is kept while what it is
+-- made from stands: the prices, the bags, the settings, the queue, the
+-- recipes known, a profession window, the vendors seen, the skill levels
+-- and the view's own choices. It is made again at least once a minute
+-- (KEEP_SECONDS) all the same. Each show gets its own copy of the list, as
+-- the sorter and filters reorder and trim it.
+RecipeBookView.KEEP_SECONDS = 60
+
+local function ListKey(state, opts, levels)
+    local skills = {}
+    for _, level in ipairs(levels or {}) do
+        skills[#skills + 1] = tostring(level.book) .. "=" .. tostring(level.profession.skillLevel)
+    end
+    local pins = ns.VendorPins
+    return table.concat({
+        tostring(state.profession), tostring(state.includeKnown), tostring(state.search), tostring(opts.order),
+        tostring(ns.Profit and ns.Profit.GetMethod and ns.Profit:GetMethod()),
+        tostring(ns.Prices and ns.Prices.changes), tostring(ns.Inventory and ns.Inventory.changes),
+        tostring(ns.Config and ns.Config.changes), tostring(ns.Queue and ns.Queue.version),
+        tostring(ns.Recipes and ns.Recipes.windowGeneration),
+        tostring(ns.Recipes and ns.Recipes.Count and ns.Recipes:Count()),
+        tostring(ns.RecipeBook.merged), tostring(pins and pins.version), tostring(ns.db),
+        table.concat(skills, ","),
+        tostring(math.floor((time() or 0) / RecipeBookView.KEEP_SECONDS)),
+    }, "|")
+end
+
+local function ListKept(state, opts, levels)
+    local key = ListKey(state, opts, levels)
+    if not (state.keptKey == key and state.keptRows) then
+        state.keptRows = ns.RecipeBook:List({
+            profession = state.profession ~= ALL and state.profession or nil,
+            includeKnown = state.includeKnown,
+            search = state.search,
+            order = opts.order,
+        })
+        state.keptKey = key
+    end
+    local rows = {}
+    for index, entry in ipairs(state.keptRows) do rows[index] = entry end
+    return rows
+end
+
 local function NewView(opts)
     opts = opts or {}
     local instance = {}
@@ -713,12 +759,7 @@ local function NewView(opts)
             widgets.skill:SetText(table.concat(parts, "   ·   "))
         end
 
-        local rows = ns.RecipeBook:List({
-            profession = state.profession ~= ALL and state.profession or nil,
-            includeKnown = state.includeKnown,
-            search = state.search,
-            order = opts.order,
-        })
+        local rows = ListKept(state, opts, levels)
         -- Have Skill and Learn From (the Level Up tab's copy only): the same
         -- test as its LEARN NEXT line, with each way's count in the menu.
         local filteredOut = false
