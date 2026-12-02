@@ -326,14 +326,36 @@ end
 function RecipeBook:IsCrafted(itemID)
     itemID = tonumber(itemID)
     if not itemID then return false end
-    if not self.made then
-        local made = {}
-        for _, record in pairs((self:GetAll())) do
-            if record.outputItemID then made[record.outputItemID] = true end
-        end
-        self.made = made
-    end
+    self:MadeIndex()
     return self.made[itemID] == true
+end
+
+--- Every item a recipe makes, and the professions that make it, read once.
+function RecipeBook:MadeIndex()
+    if not self.made then
+        local made, madeBy = {}, {}
+        for _, record in pairs((self:GetAll())) do
+            local out = record.outputItemID
+            if out then
+                made[out] = true
+                if record.skillLineID then
+                    madeBy[out] = madeBy[out] or {}
+                    madeBy[out][record.skillLineID] = true
+                end
+            end
+        end
+        self.made, self.madeBy = made, madeBy
+    end
+    return self.made, self.madeBy
+end
+
+--- Is this item made by this profession (its skill line, 333 for
+--- Enchanting)? Any recipe in the book or seen in a window.
+function RecipeBook:IsMadeBy(itemID, skillLineID)
+    itemID = tonumber(itemID)
+    if not itemID then return false end
+    local _, madeBy = self:MadeIndex()
+    return madeBy[itemID] ~= nil and madeBy[itemID][skillLineID] == true
 end
 
 --- One recipe by ID, or nil.

@@ -168,6 +168,9 @@ local NOT_DISENCHANTABLE_NAME = {
     ["Lesser Magic Wand"] = true, ["Greater Magic Wand"] = true,
     ["Lesser Mystic Wand"] = true, ["Greater Mystic Wand"] = true,
 }
+-- Any gear an Enchanting recipe makes is held the same (2026-12-02: the
+-- Dreambough Wand, one Forever added, cannot be disenchanted either).
+local ENCHANTING = 333
 
 local QUALITY_NAME = { [2] = "uncommon", [3] = "rare", [4] = "epic" }
 -- The same, shown to players.
@@ -451,7 +454,36 @@ function Disenchant:IsDisenchantable(itemID)
 
     local known = Store()[itemID]
     if known and NOT_DISENCHANTABLE_NAME[known.n] then return false end
+    if self:Refused(itemID) then return false end
+    if ns.RecipeBook and ns.RecipeBook.IsMadeBy and ns.RecipeBook:IsMadeBy(itemID, ENCHANTING) then
+        return false
+    end
 
+    return true
+end
+
+-- Items the game itself said cannot be disenchanted, account wide in
+-- refusedDisenchant[itemID] = true (never rename it).
+local function RefusedStore(create)
+    local db = ns.db
+    if not db then return nil end
+    if create then db.refusedDisenchant = db.refusedDisenchant or {} end
+    return db.refusedDisenchant
+end
+
+--- Did the game refuse to disenchant this item?
+function Disenchant:Refused(itemID)
+    local refused = RefusedStore(false)
+    return refused ~= nil and refused[itemID] == true
+end
+
+--- Remember that the game will not disenchant this item, so no list,
+--- price or job offers it again.
+function Disenchant:NoteRefused(itemID)
+    itemID = tonumber(itemID)
+    local refused = itemID and RefusedStore(true)
+    if not refused or refused[itemID] then return false end
+    refused[itemID] = true
     return true
 end
 
