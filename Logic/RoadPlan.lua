@@ -1277,6 +1277,9 @@ function RoadPlan:QueueStep(step, plan)
     end
     if not step.learn and queue.Ensure then
         local ok, done = pcall(queue.Ensure, queue, step.recipeID, step.queueCrafts or step.crafts)
+        if ok and done and queue.MarkRoadStep then
+            pcall(queue.MarkRoadStep, queue, step.recipeID, plan and plan.line)
+        end
         return ok and done and true or false
     end
     if not queue.EnsureBuy then return false end

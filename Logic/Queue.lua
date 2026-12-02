@@ -1869,6 +1869,18 @@ function Queue:Ensure(recipeID, quantity)
     return true
 end
 
+--- Mark a queued craft as a step of a skill road (Level Up's Road to 300).
+--- Craft Next makes road steps in the road's order, never one before an
+--- earlier step for more bag space: a later step may give no points yet
+--- (a player on Discord, 2026-12-02). `forRoadStep` holds the skill line;
+--- never rename it.
+function Queue:MarkRoadStep(recipeID, line)
+    local _, entry = self:Find(tonumber(recipeID), true)
+    if not entry then return false end
+    entry.forRoadStep = line or true
+    return true
+end
+
 --- A craft is queued now: lines put on the list to buy for that recipe
 --- (Equipment's Queue It lists a pattern's materials before it is learned)
 --- come off, since the queue's own shopping list counts them. Lines for

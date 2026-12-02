@@ -377,6 +377,17 @@ function Crafting:PickNext(ready)
             groupOf[entry] = math.huge
         end
     end
+    -- Road to 300 steps go in the road's order: only the first ready one
+    -- may be picked, so bag space never jumps to a later step that may give
+    -- no points yet (a player on Discord, 2026-12-02).
+    local firstRoad
+    for _, entry in ipairs(ready) do
+        if entry.forRoadStep and not waits[entry.recipeID] then firstRoad = entry break end
+    end
+    for _, entry in ipairs(ready) do
+        if entry.forRoadStep and entry ~= firstRoad then waits[entry.recipeID] = true end
+    end
+
     local firstGroup = math.huge
     for _, entry in ipairs(ready) do
         if not waits[entry.recipeID] then
