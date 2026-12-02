@@ -1236,6 +1236,26 @@ function Prices:GetLinkValue(link, which)
     return self:GetValue(itemID, which), false
 end
 
+--- One copy's price from its own suffix alone, as if each suffix were its
+--- own item: the suffix's recent price, or a price the player set (on the
+--- suffix, or "use" on the item). Nil when the suffix has none, never the
+--- item's price, which mixes every suffix together. The Sell list prices a
+--- random green with this when nothing is listed (the owner, 2026-12-02:
+--- one suffix's mix price ran 3 times what that suffix sold for).
+function Prices:GetSuffixOwnValue(link, which)
+    local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+    local suffix = itemID and Prices.SuffixOf(link) or nil
+    if not suffix then return nil end
+    local mine, mode, ownMine = self:GetMine(itemID, suffix)
+    local own = self:GetSuffixValue(itemID, suffix, which)
+    if own then
+        if mine and (mode == "use" or own < mine) then return mine end
+        return own
+    end
+    if mine and (ownMine or mode == "use") then return mine end
+    return nil
+end
+
 --------------------------------------------------------------------------------
 -- Buying many
 --------------------------------------------------------------------------------

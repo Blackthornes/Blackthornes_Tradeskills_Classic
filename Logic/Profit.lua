@@ -548,6 +548,11 @@ function Profit:ChooseRivalPostPrice(itemID, knownCost, link)
     -- the answer in both the cases below.
     if not rival then
         local market = Read("market")
+        -- A random green prices from its own suffix alone, as its own item:
+        -- the item's price mixes every suffix (the owner, 2026-12-02).
+        if link and Util.LinkSuffix and Util.LinkSuffix(link) and ns.Prices.GetSuffixOwnValue then
+            market = ns.Prices:GetSuffixOwnValue(link, "market")
+        end
         local materials, markup = self:DeriveFromMaterials(itemID, knownCost)
 
         -- Nothing scanned, ever. Not the same as an empty auction house: an
