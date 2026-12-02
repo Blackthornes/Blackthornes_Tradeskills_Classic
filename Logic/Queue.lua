@@ -725,6 +725,45 @@ local function OrderSubCrafts(derived, manual)
     return ordered
 end
 
+--- With alts not given sub-crafts, the queue is worked out on whoever is
+--- logged in, from that character's own recipes. A craft queued on another
+--- character lost its sub-craft there: a herb alt knows no alchemy, so the
+--- Stonescale Oil for the alchemist's potion fell off the shared queue, and
+--- the alt never offered the eels (a player on Discord, 2026-12-02). What
+--- the last plan had another character making for their own craft is kept
+--- for them, from the recipe they know, sized again to what they hold.
+--- Nothing new is planned for them here: that waits for their own login,
+--- where making is weighed against buying with their recipes.
+--- @return the materials kept, { [itemID] = true }
+local function KeepTheirs(queue, entry, planned, theirs, order)
+    local kept = {}
+    local recipe = ns.Recipes:GetAny(entry.recipeID)
+    local crafter = queue:GetCrafter(entry)
+    local characters = ns.Characters
+    for _, reagent in ipairs((recipe and recipe.reagents) or {}) do
+        local keep = planned[reagent.itemID]
+        local same = keep and keep.crafter == crafter
+        if keep and not same and characters and characters.Same then
+            local ok, answer = pcall(characters.Same, characters, keep.crafter, crafter)
+            same = ok and answer == true
+        end
+        if same then
+            local slot = tostring(crafter) .. "#" .. tostring(reagent.itemID)
+            local need = theirs[slot]
+            if not need then
+                need = { crafter = crafter, itemID = reagent.itemID, keep = keep,
+                    units = 0, parents = {} }
+                theirs[slot] = need
+                order[#order + 1] = slot
+            end
+            need.units = need.units + reagent.quantity * entry.quantity
+            need.parents[entry.recipeID] = true
+            kept[reagent.itemID] = true
+        end
+    end
+    return kept
+end
+
 function Queue:RebuildDependencies()
     local queue = self:GetAll()
 
@@ -772,14 +811,19 @@ function Queue:RebuildDependencies()
             -- Sum requirements across everything at this level first, so a
             -- reagent needed by two crafts is counted once, not twice.
             local needs = {}
+            -- Another character's crafts, by crafter and material (KeepTheirs).
+            local theirs, theirOrder = {}, {}
 
             for _, entry in ipairs(entries) do
+                local kept = not self:IsMine(entry)
+                    and KeepTheirs(self, entry, planned, theirs, theirOrder) or {}
                 local cost = ns.Cost:GetCraftCost(entry.recipeID)
 
                 for _, reagent in ipairs((cost and cost.reagents) or {}) do
                     -- `crafted` means the cost engine found making it
                     -- cheaper. One already being made stays (see above).
-                    if reagent.crafted or planned[reagent.itemID] then
+                    if (reagent.crafted or planned[reagent.itemID])
+                        and not kept[reagent.itemID] then
                         local need = needs[reagent.itemID]
                             or { units = 0, parents = {} }
 
@@ -793,6 +837,32 @@ function Queue:RebuildDependencies()
             end
 
             local nextLevel = {}
+
+            -- A sub-craft another character was planned to make stays theirs,
+            -- sized to what they hold.
+            table.sort(theirOrder)
+            for _, slot in ipairs(theirOrder) do
+                local need = theirs[slot]
+                local recipe = ns.Recipes:GetAny(need.keep.recipeID)
+                if recipe then
+                    local short = HeldPool(pool, slot,
+                        self:HeldBy(need.crafter, need.itemID), need.units)
+                    if short > 0 then
+                        local entry = {
+                            recipeID = need.keep.recipeID,
+                            quantity = math.ceil(short / math.max(1, recipe.quantityMin or 1)),
+                            isDependency = true,
+                            forRecipes = need.parents,
+                            crafter = need.crafter,
+                            buyCheaper = need.keep.buyCheaper,
+                            depth = depth,
+                            addedAt = time(),
+                        }
+                        derived[#derived + 1] = entry
+                        nextLevel[#nextLevel + 1] = entry
+                    end
+                end
+            end
 
             for itemID, need in pairs(needs) do
                 local subRecipeID = ns.Cost:FindRecipeForItem(itemID)
