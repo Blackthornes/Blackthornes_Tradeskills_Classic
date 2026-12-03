@@ -269,6 +269,57 @@ function Recipes:GetLearnedProfessions()
     return learned
 end
 
+--- Cooking and First Aid under both of Forever's lines, the classic one
+--- second. The game's list of profession lines holds only the nine main
+--- ones on Forever, so GetLearnedProfessions never has these two.
+Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 } }
+
+--- GetLearnedProfessions, plus Cooking and First Aid read by their own
+--- lines. A player at 225 Cooking ticked Have Skill on Learn Next and every
+--- Cooking recipe went (Discord, 2026-12-03): Cooking was never read as
+--- learned. Each added entry carries the classic line, so
+--- EnglishProfessionName knows it in any client language.
+function Recipes:GetLearnedWithSecondary()
+    local learned, seen = {}, {}
+    for _, profession in ipairs(self:GetLearnedProfessions()) do
+        learned[#learned + 1] = profession
+        local ok, english = pcall(Recipes.EnglishProfessionName, profession)
+        seen[(ok and english) or profession.name] = true
+    end
+
+    local get = C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID
+    if type(get) ~= "function" then return learned end
+
+    for _, pair in ipairs(Recipes.SECONDARY_LINES) do
+        local classic = pair[#pair]
+        local english = Recipes.SKILL_LINE_PROFESSIONS[classic]
+        if not seen[english] then
+            local best
+            for _, skillLineID in ipairs(pair) do
+                -- Copied inside the pcall: a secret value raises when touched.
+                local ok, name, level, max = pcall(function()
+                    local info = get(skillLineID)
+                    if type(info) ~= "table" then return nil end
+                    local value = info.professionName
+                    return type(value) == "string" and value ~= "" and value .. "" or nil,
+                        tonumber(info.skillLevel) or 0, tonumber(info.maxSkillLevel) or 0
+                end)
+                if ok and max and max > 0 and (not best or max > best.maxSkillLevel) then
+                    best = { name = name or english, skillLineID = classic, skillLevel = level,
+                        maxSkillLevel = max, learned = true }
+                end
+            end
+            if best then
+                learned[#learned + 1] = best
+                seen[english] = true
+            end
+        end
+    end
+
+    table.sort(learned, function(a, b) return a.name < b.name end)
+    return learned
+end
+
 --------------------------------------------------------------------------------
 -- Cache access
 --------------------------------------------------------------------------------

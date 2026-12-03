@@ -33,6 +33,16 @@ local ALL = "all"
 
 --- The book's (English) name for one of the character's professions. The
 --- client names them in its own language, and the book in English.
+--- The character's professions, Cooking and First Aid with them (the
+--- game's own list leaves those two out on Forever, 2026-12-03).
+local function Learned()
+    local recipes = ns.Recipes
+    if not recipes then return {} end
+    if recipes.GetLearnedWithSecondary then return recipes:GetLearnedWithSecondary() end
+    if recipes.GetLearnedProfessions then return recipes:GetLearnedProfessions() end
+    return {}
+end
+
 local function BookName(profession)
     local recipes = ns.Recipes
     if recipes and type(recipes.EnglishProfessionName) == "function" then
@@ -608,10 +618,8 @@ local function NewView(opts)
         local options = { { value = ALL, text = L["All professions"] } }
         local mine, first = {}, nil
 
-        if ns.Recipes and ns.Recipes.GetLearnedProfessions then
-            for _, profession in ipairs(ns.Recipes:GetLearnedProfessions()) do
-                mine[BookName(profession)] = true
-            end
+        for _, profession in ipairs(Learned()) do
+            mine[BookName(profession)] = true
         end
 
         for _, name in ipairs(ns.RecipeBook:GetProfessions()) do
@@ -681,11 +689,9 @@ local function NewView(opts)
         -- The character's skill in each profession, for the SKILL column.
         state.skills = {}
         local levels = {}
-        if ns.Recipes and ns.Recipes.GetLearnedProfessions then
-            for _, profession in ipairs(ns.Recipes:GetLearnedProfessions()) do
-                state.skills[BookName(profession)] = profession.skillLevel
-                levels[#levels + 1] = { book = BookName(profession), profession = profession }
-            end
+        for _, profession in ipairs(Learned()) do
+            state.skills[BookName(profession)] = profession.skillLevel
+            levels[#levels + 1] = { book = BookName(profession), profession = profession }
         end
 
         if widgets.skill then

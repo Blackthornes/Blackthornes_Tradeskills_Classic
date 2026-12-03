@@ -476,6 +476,26 @@ config.levelUpHaveSkill = true
 filtered.Refresh()
 check("Have Skill leaves out what you can't learn yet", #list.data, 1)
 check("an Enchanting recipe within 50 stays", list.data[1].recipeID, 2)
+-- A player at 225 Cooking ticked Have Skill and every Cooking recipe went
+-- (Discord, 2026-12-03): the game's list of professions leaves Cooking out,
+-- so the view must ask for the list with Cooking and First Aid in it.
+local cookingRecord = { recipeID = 4, name = "Monster Omelet", profession = "Cooking", skill = 225 }
+rows[4] = { recipeID = 4, record = cookingRecord, name = cookingRecord.name, skill = 225,
+  profession = "Cooking", learn = "Vendor" }
+ns.RecipeBook.AllWays = function(_, rec)
+  if rec == enchant or rec == cookingRecord then return { trainer = true } end
+  return { drop = true }
+end
+ns.Recipes.GetLearnedWithSecondary = function()
+  return { { name = "Cooking", skillLevel = 225, maxSkillLevel = 300 },
+    { name = "Enchanting", skillLevel = 50, maxSkillLevel = 75 } }
+end
+filtered.Refresh()
+local cookingKept = false
+for _, entry in ipairs(list.data) do if entry.recipeID == 4 then cookingKept = true end end
+check("Have Skill keeps a Cooking recipe at your 225", cookingKept, true)
+rows[4] = nil
+ns.Recipes.GetLearnedWithSecondary = nil
 ns.Config, ns.LearnNext = savedConfig, nil
 
 print("\nthe Profit: choice")
