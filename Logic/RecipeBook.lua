@@ -903,6 +903,22 @@ end
 -- The list
 --------------------------------------------------------------------------------
 
+--- The specialty a recipe needs that the character playing lacks: its
+--- key while the character has picked none of that line yet, false when
+--- it picked another (the recipe can never be learned here), nil when it
+--- needs none or the right one. The same test as Road to 300's (a Discord
+--- report, 2026-12-03: a Goblin Engineer saw Gnomish recipes here).
+local function SpecialtyNeeded(record)
+    local learn = ns.LearnNext
+    if not (learn and learn.NeedsSpecialty and learn.HasSpecialty) then return nil end
+    local key = learn.NeedsSpecialty(record)
+    if not key or learn.HasSpecialty(key) then return nil end
+    local row = learn.SPECIALTIES and learn.SPECIALTIES[key]
+    if row and learn.HasAnySpecialty and learn.HasAnySpecialty(row[1]) then return false end
+    return key
+end
+RecipeBook.SpecialtyNeeded = SpecialtyNeeded
+
 --- Recipes of one profession (or all), valued, for the Profit tab's
 --- Recipes to learn view.
 --
@@ -912,7 +928,8 @@ end
 -- @param opts.order  "skill" for the skill each needs, lowest first (the
 --   Level Up tab's order); otherwise the most profit first
 -- @return rows { recipeID, record, name, profession, skill, outputItemID,
---   value fields..., learn, known, knownBy }
+--   value fields..., learn, known, knownBy, needs (the specialty key it
+--   needs while none is picked) }
 function RecipeBook:List(opts)
     opts = opts or {}
     local needle = opts.search and opts.search ~= "" and opts.search:lower() or nil
@@ -924,7 +941,11 @@ function RecipeBook:List(opts)
             local knownBy = self:WhoKnows(record)
             local known = self:KnowsIt(record, knownBy)
 
-            if opts.includeKnown or not known then
+            local needs
+            if not known then needs = SpecialtyNeeded(record) end
+            if needs == false then
+                -- Another specialty of this line: never learnable here.
+            elseif opts.includeKnown or not known then
                 local value = self:Value(record)
                 local learn = self:LearnFrom(record)
 
@@ -948,6 +969,7 @@ function RecipeBook:List(opts)
                     learn = learn,
                     known = known,
                     knownBy = knownBy,
+                    needs = needs,
                 }
             end
         end

@@ -307,5 +307,35 @@ check("not an item is not", Book:IsCrafted(nil), false)
 C_TooltipInfo = nil
 C_Item.IsItemDataCachedByID = nil
 
+-- 8. A recipe for a specialty the character playing can't have (a Discord
+--    report, 2026-12-03: a Goblin Engineer saw Gnomish recipes in Recipes
+--    to Learn). With another specialty of that line it is left off; with
+--    none picked yet it stays, marked with the specialty it needs.
+local has = {}
+ns.LearnNext = {
+  SPECIALTIES = { tribal = { 165, 10660, "Tribal Leatherworking" }, elemental = { 165, 10658, "Elemental Leatherworking" } },
+  NeedsSpecialty = function(record) return record.recipeID == 2158 and "tribal" or nil end,
+  HasSpecialty = function(key) return has[key] == true end,
+  HasAnySpecialty = function(line)
+    if line ~= 165 then return true end
+    return has.tribal == true or has.elemental == true
+  end,
+}
+local function Find(list, id)
+  for _, row in ipairs(list) do if row.recipeID == id then return row end end
+end
+has = { elemental = true }
+check("another specialty leaves the recipe off", Find(Book:List({ profession = "Leatherworking" }), 2158), nil)
+check("other recipes stay", Find(Book:List({ profession = "Leatherworking" }), 2160) ~= nil, true)
+has = {}
+local open = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("no specialty yet keeps the recipe", open ~= nil, true)
+check("and says which specialty it needs", open and open.needs, "tribal")
+has = { tribal = true }
+local mine = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("the right specialty keeps the recipe", mine ~= nil, true)
+check("with no note", mine and mine.needs, nil)
+ns.LearnNext = nil
+
 if failures > 0 then error(("%d recipe book check(s) failed"):format(failures)) end
 print("\n  recipe book: all checks passed")

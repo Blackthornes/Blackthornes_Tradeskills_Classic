@@ -211,6 +211,21 @@ check("where to learn", View._widgets.detail.learn.text, "World drop (569 kinds 
 list.opts.onClick(rows[1])
 check("picking it again goes back", View._state.selected, nil)
 
+-- A recipe for a specialty not picked yet says which one it needs, first
+-- (a Discord report, 2026-12-03).
+local hadLearn = ns.LearnNext
+ns.LearnNext = ns.LearnNext or {}
+local hadName = ns.LearnNext.SpecialtyName
+ns.LearnNext.SpecialtyName = function(key) return key == "gnomish" and "Gnomish Engineer" or nil end
+rows[1].needs = "gnomish"
+list.opts.onClick(rows[1])
+check("the pane names the specialty it needs", View._widgets.detail.learn.text,
+  "Needs Gnomish Engineer.\nWorld drop (569 kinds of creature)")
+list.opts.onClick(rows[1])
+rows[1].needs = nil
+ns.LearnNext.SpecialtyName = hadName
+ns.LearnNext = hadLearn
+
 -- A player saw "and 3 more" under a 7 material recipe and could not tell
 -- what made up the cost (2026-11-25): every material shows, costliest
 -- first, and one with no price goes last.

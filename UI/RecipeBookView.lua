@@ -604,6 +604,12 @@ local function NewView(opts)
         if #where > LEARN_LINES then
             shown[LEARN_LINES] = L.Format("and %d more places", #where - LEARN_LINES + 1)
         end
+        -- A specialty not picked yet: say which one it needs, first.
+        local needs = entry.needs and ns.LearnNext and ns.LearnNext.SpecialtyName(entry.needs)
+        if needs then
+            table.insert(shown, 1, L.Format("Needs %s.", needs))
+            if #shown > LEARN_LINES + 1 then table.remove(shown) end
+        end
         detail.learn:SetText(#shown > 0 and table.concat(shown, "\n") or L["Not known yet."])
         detail.note:SetText("")
     end

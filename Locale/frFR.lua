@@ -3207,6 +3207,7 @@ L["You don't know this recipe yet. Buy it from a vendor in %s."] = "Tu ne connai
 L["You don't know this recipe yet. Buy it from a vendor."] = "Tu ne connais pas encore cette recette. Achète-la chez un marchand."
 L["You don't know %s yet, so its materials went on your list to buy. It goes in your queue once you learn it."] = "Tu ne connais pas encore %s, donc ses composants sont sur ta liste d'achats. Elle ira dans ta file dès que tu l'apprendras."
 L["Recipes for a specialty stay off until you learn one."] = "Les recettes d'une spécialisation restent cachées jusqu'à ce que tu en apprennes une."
+L["Needs %s."] = "Demande %s."
 L["Put the materials for %d %s on your list to buy. When you learn the recipe, the crafts move to your queue."] = "Les composants pour %d %s sont sur ta liste d'achats. Quand tu apprends la recette, les fabrications passent dans ta file."
 L["You learned %s, so %d crafts went in your queue."] = "Tu as appris %s, donc %d fabrications sont dans ta file."
 L["Road to 300:"] = "Route vers 300 :"
