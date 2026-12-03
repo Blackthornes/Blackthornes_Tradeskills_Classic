@@ -1414,6 +1414,93 @@ function Queue:Remove(recipeID)
     return true
 end
 
+-- Are two saved keys the same character? Characters:Same, the one test.
+local function SameCharacter(a, b)
+    if a == nil or b == nil then return false end
+    if a == b then return true end
+    local characters = ns.Characters
+    if not (characters and characters.Same) then return false end
+    local ok, same = pcall(characters.Same, characters, a, b)
+    return ok and same == true
+end
+
+-- Takes the given rows off, then lets the sub-crafts follow.
+local function TakeOff(queue, gone)
+    if next(gone) == nil then return end
+    local keys = {}
+    for i = #queue, 1, -1 do
+        if gone[queue[i]] then
+            keys[Queue.EntryKey(queue[i])] = true
+            table.remove(queue, i)
+        end
+    end
+    local order = ns.db and ns.db.queueOrder
+    if type(order) == "table" then
+        for i = #order, 1, -1 do
+            if keys[order[i]] then table.remove(order, i) end
+        end
+    end
+    Queue:RebuildDependencies()
+    Queue:Notify()
+end
+
+--- Take one character's craft off the queue (Butler's Take Off Queue,
+--- 2026-12-03). A craft queued by hand goes. A sub-craft would only come
+--- back on the next rebuild, so the crafts it is made for go instead.
+-- @return the names of the crafts taken off (empty when none)
+function Queue:Unqueue(recipeID, crafter)
+    local queue, gone, names = self:GetAll(), {}, {}
+    local function Drop(entry)
+        if gone[entry] then return end
+        gone[entry] = true
+        local recipe = ns.Recipes and ns.Recipes:GetAny(entry.recipeID)
+        names[#names + 1] = (recipe and recipe.name) or tostring(entry.recipeID)
+    end
+    local parts = {}
+    for _, entry in ipairs(queue) do
+        if entry.recipeID == recipeID and self:InReach(entry)
+            and (crafter == nil or SameCharacter(self:GetCrafter(entry), crafter)) then
+            if entry.isDependency then parts[#parts + 1] = entry else Drop(entry) end
+        end
+    end
+    if next(gone) == nil then
+        -- Up from each sub-craft to the crafts queued by hand.
+        local seen = {}
+        while #parts > 0 do
+            local part = table.remove(parts)
+            for parentID in pairs(type(part.forRecipes) == "table" and part.forRecipes or {}) do
+                if not seen[parentID] then
+                    seen[parentID] = true
+                    for _, entry in ipairs(queue) do
+                        if entry.recipeID == parentID and self:InReach(entry) then
+                            if entry.isDependency then parts[#parts + 1] = entry else Drop(entry) end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    TakeOff(queue, gone)
+    return names
+end
+
+--- Take every craft a character makes or asked for off the queue (Butler's
+--- Clear Their Queue, 2026-12-03). Sub-crafts follow the crafts they serve.
+-- @return how many crafts went
+function Queue:ClearFor(characterKey)
+    if characterKey == nil then return 0 end
+    local queue, gone, count = self:GetAll(), {}, 0
+    for _, entry in ipairs(queue) do
+        if not entry.isDependency and self:InReach(entry)
+            and (SameCharacter(self:GetCrafter(entry), characterKey) or SameCharacter(entry.owner, characterKey)) then
+            gone[entry] = true
+            count = count + 1
+        end
+    end
+    TakeOff(queue, gone)
+    return count
+end
+
 function Queue:Clear()
     -- Only the crafts on this realm and side: the other side's are hidden
     -- here, and Clear All emptied them too. Not sure who is playing,

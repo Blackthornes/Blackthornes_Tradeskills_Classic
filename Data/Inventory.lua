@@ -468,7 +468,8 @@ function Inventory:OnBagUpdate(event)
 
         local record = GetRecord(false)
         local before = record and record.inventory or {}
-        local after = Inventory:Snapshot() or {}
+        local snapshot = Inventory:Snapshot()
+        local after = snapshot or {}
 
         -- What moved, so the queue's sub-crafts follow what is held.
         local changed = {}
@@ -477,6 +478,11 @@ function Inventory:OnBagUpdate(event)
         end
         for itemID in pairs(before) do
             if after[itemID] == nil then changed[itemID] = true end
+        end
+        -- A craft owed to another character and since sold, used, traded
+        -- or deleted is owed no more (2026-12-03).
+        if snapshot and ns.QueueMail and ns.QueueMail.TrimOwed then
+            pcall(ns.QueueMail.TrimOwed, ns.QueueMail, changed)
         end
         if ns.Queue and ns.Queue.HoldingsChanged then
             pcall(ns.Queue.HoldingsChanged, ns.Queue, changed)

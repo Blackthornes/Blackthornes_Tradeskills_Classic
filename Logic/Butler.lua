@@ -1619,6 +1619,8 @@ local function Jobs()
                 job.steps[#job.steps + 1] = {
                     kind = "craft",
                     slots = slots,
+                    -- Who makes it, so Butler's Take Off Queue finds the row.
+                    crafter = crafter,
                     recipeID = entry.recipeID,
                     itemID = recipe.outputItemID,
                     name = recipe.name,
@@ -1720,7 +1722,8 @@ local function Jobs()
             end
             if #items > 0 and not Playing(delivery.to) then
                 job.steps[#job.steps + 1] = { kind = "mail", to = to,
-                    items = items, crafts = delivery.crafts == true }
+                    items = items, crafts = delivery.crafts == true,
+                    fromKey = selfKey, toKey = delivery.to }
             end
         end
     end
@@ -1745,7 +1748,7 @@ local function Jobs()
                         and queue:CanMail(fromKey, toKey) and Job(fromKey)
                     if job then
                         job.steps[#job.steps + 1] = { kind = "mail", to = FullName(toKey),
-                            items = items, crafts = true }
+                            items = items, crafts = true, fromKey = fromKey, toKey = toKey }
                     end
                 end
             end
@@ -1761,7 +1764,7 @@ local function Jobs()
     local function Wait(job, itemID, count, forCraft)
         local pickup = waiting[job]
         if not pickup then
-            pickup = { kind = "pickup", items = {}, byID = {}, forCraft = false }
+            pickup = { kind = "pickup", items = {}, byID = {}, forCraft = false, toKey = job.key }
             waiting[job] = pickup
         end
         local item = pickup.byID[itemID]
@@ -1870,6 +1873,94 @@ function Butler:Jobs()
     local ok, list = pcall(Jobs)
     if ok then return list end
     return nil
+end
+
+--------------------------------------------------------------------------------
+-- Clearing a job at its source (Butler's job menu, 2026-12-03)
+--------------------------------------------------------------------------------
+-- Each answers true and a name for the chat line, or false and why
+-- ("unknown", "nothing", "error"), and never raises. The keys come from
+-- the steps Jobs gave (`crafter`, `fromKey`, `toKey`) or a job's `key`.
+
+-- A character key from a key or a full name.
+local function KeyFor(who)
+    if type(who) ~= "string" or who == "" then return nil end
+    local records = Characters()
+    if records[who] then return who end
+    local wanted = who:lower()
+    for candidate in pairs(records) do
+        if FullName(candidate):lower() == wanted then return candidate end
+    end
+    return nil
+end
+
+local function Changed()
+    if ns.Queue and ns.Queue.Notify then ns.Queue:Notify() end
+end
+
+--- Take Off Queue: one character's craft.
+-- @return true and the craft names joined, or false and why
+function Butler:Unqueue(recipeID, crafter)
+    local ok, done, name = pcall(function()
+        local queue = ns.Queue
+        recipeID = tonumber(recipeID)
+        if not (queue and queue.Unqueue and recipeID) then return false, "unknown" end
+        local names = queue:Unqueue(recipeID, KeyFor(crafter) or crafter)
+        if #names == 0 then return false, "nothing" end
+        return true, table.concat(names, ", ")
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--- Forget This Mail: what one character made for another and still owes.
+-- @param items list of { itemID }
+-- @return true and the full name it was owed to, or false and why
+function Butler:ForgetOwed(fromKey, toKey, items)
+    local ok, done, name = pcall(function()
+        local mail = ns.QueueMail
+        local from, to = KeyFor(fromKey), KeyFor(toKey)
+        if not (mail and mail.ForgetOwed and from and to and type(items) == "table") then return false, "unknown" end
+        if not mail:ForgetOwed(from, to, items) then return false, "nothing" end
+        Changed()
+        return true, FullName(to)
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--- Forget This Mail on a mailbox visit: mail noted as on its way.
+-- @param items list of { itemID }
+-- @return true and the full name, or false and why
+function Butler:ForgetInFlight(toKey, items)
+    local ok, done, name = pcall(function()
+        local mail = ns.QueueMail
+        local to = KeyFor(toKey)
+        if not (mail and mail.ForgetInFlight and to and type(items) == "table") then return false, "unknown" end
+        if not mail:ForgetInFlight(to, items) then return false, "nothing" end
+        Changed()
+        return true, FullName(to)
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--- Clear Their Queue: every craft a character makes or asked for, and what
+--- it still owes in the mail.
+-- @return true and the full name, or false and why
+function Butler:ClearQueueFor(who)
+    local ok, done, name = pcall(function()
+        local queue, mail = ns.Queue, ns.QueueMail
+        local key = KeyFor(who)
+        if not (queue and queue.ClearFor and key) then return false, "unknown" end
+        local crafts = queue:ClearFor(key)
+        local owed = mail and mail.ForgetOwedBy and mail:ForgetOwedBy(key)
+        if crafts == 0 and not owed then return false, "nothing" end
+        Changed()
+        return true, FullName(key)
+    end)
+    if ok then return done, name end
+    return false, "error"
 end
 
 --------------------------------------------------------------------------------
