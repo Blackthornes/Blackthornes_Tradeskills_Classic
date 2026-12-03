@@ -134,6 +134,26 @@ function QueueMail:InFlightItems(characterKey)
     return items
 end
 
+--- Who mailed a character an item not yet seen arrive: { [fromKey] =
+--- count }. Read only (Equipment's Who Makes It steps, 2026-12-03, through
+--- Butler:TripFor). A record from before senders were kept has no name and
+--- is left out.
+function QueueMail:InFlightFrom(characterKey, itemID)
+    local store = Store()
+    local list = store and store.sent[characterKey]
+    local senders = {}
+    if type(list) ~= "table" then return senders end
+
+    local record = CharacterRecord(characterKey)
+    for _, sent in ipairs(list) do
+        if type(sent) == "table" and sent.itemID == itemID and sent.from
+            and StillComing(sent, record) then
+            senders[sent.from] = (senders[sent.from] or 0) + (sent.count or 0)
+        end
+    end
+    return senders
+end
+
 --- Forget what has arrived or is too old to matter.
 function QueueMail:Prune()
     local store = Store()

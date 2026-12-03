@@ -1783,6 +1783,218 @@ function Butler:Jobs()
     return nil
 end
 
+--------------------------------------------------------------------------------
+-- One piece of gear an alt makes, for Equipment's Who Makes It steps
+--------------------------------------------------------------------------------
+
+-- Equipment's Find Upgrades sheet shows the trip a crafted upgrade takes
+-- from the queue to the bags of the character playing (a player asked,
+-- the owner said build it, 2026-12-03): queued, its materials mailed to
+-- the crafter, made, mailed back. Read only, from what Jobs and QueueMail
+-- already work out. Only alts on this realm and side, on this account,
+-- never one left out in Butler ("Characters That Get Them:"), never gear
+-- that binds on pickup.
+--
+--   _G.BlackthornesTS.Queue:TripFor(itemID, recipeID)  -- a table, or nil
+--
+-- { itemID, recipeID, stage, crafter (key), crafterName (full name),
+--   skill, mine, unread, ready, inMail, mats, sent, short }:
+--   stage    "before" (not queued), "queued", "made" (made, not yet
+--            mailed back) or "mailed" (on its way, or in your mailbox)
+--   skill    the crafter's skill in that profession, when on record
+--   mine     true when the character playing makes it itself
+--   unread   true when no character's recipe has been read yet
+--   ready    queued and the crafter holds every material
+--   inMail   it sits in the mailbox of the character playing
+--   mats     { { from (full name), itemID, count } }: materials another
+--            character still has to mail the crafter
+--   sent     { { from (full name), itemID, count } }: materials mailed to
+--            the crafter, not yet seen arrive
+--   short    { { itemID, count } }: materials nobody has
+local function Trip(itemID, recipeID)
+    itemID, recipeID = tonumber(itemID), tonumber(recipeID)
+    local queue, mail, inventory = ns.Queue, ns.QueueMail, ns.Inventory
+    local selfKey = SelfKey()
+    if not (itemID and selfKey and queue and queue.GetAll and queue.GetCrafter and ns.Recipes) then return nil end
+    -- Bound when picked up: an alt can never mail it.
+    if ns.Util and ns.Util.IsBoundOnPickup and ns.Util.IsBoundOnPickup(itemID) == true then return nil end
+
+    local records = Characters()
+    local function Playing(characterKey)
+        return characterKey == selfKey
+            or (mail and mail.IsPlaying and mail:IsPlaying(characterKey) == true)
+    end
+    local keeps = ns.SisterKeeps
+    local leaveOut = keeps and keeps.Ask and keeps.Ask("BlackthornesButler", "Verdicts", "AltsLeftOut")
+    if type(leaveOut) ~= "table" then leaveOut = {} end
+    -- An alt this one trades mail with: this account, realm and side.
+    local function Alt(characterKey)
+        local record = records[characterKey]
+        return type(record) == "table" and not record.linkedFrom and not Playing(characterKey)
+            and not leaveOut[characterKey] and queue:CanMail(characterKey, selfKey)
+            and KnownSide(records, characterKey, selfKey)
+    end
+    local function Sorted(map)
+        local keys = {}
+        for key in pairs(type(map) == "table" and map or {}) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        return keys
+    end
+    local trip = { itemID = itemID, recipeID = recipeID, mats = {}, sent = {}, short = {} }
+    local function Crafter(characterKey)
+        trip.crafter, trip.crafterName = characterKey, FullName(characterKey)
+    end
+
+    -- Mailed back: on its way, or in the mailbox.
+    if mail and mail.InFlightFrom then
+        local senders = mail:InFlightFrom(selfKey, itemID)
+        for _, fromKey in ipairs(Sorted(senders)) do
+            if (tonumber(senders[fromKey]) or 0) > 0 and Alt(fromKey) then
+                Crafter(fromKey)
+                trip.stage = "mailed"
+                return trip
+            end
+        end
+    end
+    if inventory and inventory.GetMailCount and (tonumber(inventory:GetMailCount(itemID)) or 0) > 0 then
+        trip.stage, trip.inMail = "mailed", true
+        return trip
+    end
+
+    -- Made for the character playing, not yet mailed.
+    if mail and mail.GetOwedBy then
+        for _, fromKey in ipairs(Sorted(records)) do
+            if Alt(fromKey) then
+                for toKey, items in pairs(mail:GetOwedBy(fromKey)) do
+                    if (toKey == selfKey or SameCharacter(records, toKey, selfKey))
+                        and type(items) == "table" and (tonumber(items[itemID]) or 0) > 0 then
+                        Crafter(fromKey)
+                        trip.stage = "made"
+                        return trip
+                    end
+                end
+            end
+        end
+    end
+
+    -- In the queue, as the character playing queued it.
+    local entry
+    for _, queued in ipairs(queue:GetAll()) do
+        if type(queued) == "table" and not queued.isDependency and (tonumber(queued.quantity) or 0) > 0
+            and (not queued.owner or Playing(queued.owner)) then
+            local recipe = ns.Recipes:GetAny(queued.recipeID)
+            if (recipeID and queued.recipeID == recipeID) or (recipe and recipe.outputItemID == itemID) then
+                entry = queued
+                break
+            end
+        end
+    end
+    recipeID = entry and entry.recipeID or recipeID
+    trip.recipeID = recipeID
+    local recipe = recipeID and ns.Recipes:GetAny(recipeID)
+    local crafter = recipe and queue:GetCrafter(entry or { recipeID = recipeID, quantity = 1, owner = selfKey })
+    if not recipe then
+        trip.stage, trip.unread = "before", true
+        return trip
+    end
+    -- Read, but nobody this one can mail knows it (the other side, say).
+    if not (crafter and queue.Knows and queue:Knows(crafter, recipeID)) then return nil end
+    if Playing(crafter) then
+        trip.mine = true
+        trip.stage = entry and "queued" or "before"
+        return trip
+    end
+    if not Alt(crafter) then return nil end
+    Crafter(crafter)
+    -- The crafter's skill in the profession that makes it, when on record.
+    local english = ns.Recipes.SKILL_LINE_PROFESSIONS and ns.Recipes.SKILL_LINE_PROFESSIONS[recipe.skillLineID]
+    for _, profession in ipairs(type(records[crafter].professions) == "table" and records[crafter].professions or {}) do
+        if type(profession) == "table" and english and ns.Recipes.EnglishProfessionName
+            and ns.Recipes.EnglishProfessionName(profession) == english then
+            trip.skill = tonumber(profession.skillLevel)
+        end
+    end
+    local crafts = entry and tonumber(entry.quantity) or 1
+
+    -- Materials on their way to the crafter, by who sent them.
+    for _, reagent in ipairs(recipe.reagents or {}) do
+        local senders = mail and mail.InFlightFrom and mail:InFlightFrom(crafter, reagent.itemID) or {}
+        for _, fromKey in ipairs(Sorted(senders)) do
+            local count = tonumber(senders[fromKey]) or 0
+            if count > 0 then
+                trip.sent[#trip.sent + 1] = { from = FullName(fromKey), itemID = reagent.itemID, count = count }
+            end
+        end
+    end
+
+    if entry then
+        trip.stage = "queued"
+        trip.ready = true
+        local jobs = Jobs()
+        local step
+        for _, job in ipairs(jobs) do
+            if job.key == crafter or SameCharacter(records, job.key, crafter) then
+                for _, other in ipairs(job.steps) do
+                    if other.kind == "craft" and other.recipeID == recipeID then step = other end
+                end
+            end
+        end
+        if step then
+            trip.ready = step.ready == true
+            for _, need in ipairs(step.missing or {}) do
+                local count = need.count
+                if need.from then
+                    -- As many as the holder's letter carries.
+                    for _, job in ipairs(jobs) do
+                        if job.name == need.from then
+                            for _, letter in ipairs(job.steps) do
+                                if letter.kind == "mail" and letter.forCraft and letter.to == trip.crafterName then
+                                    for _, item in ipairs(letter.items or {}) do
+                                        if item.itemID == need.itemID then count = math.min(count, item.count) end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    trip.mats[#trip.mats + 1] = { from = need.from, itemID = need.itemID, count = count }
+                else
+                    trip.short[#trip.short + 1] = { itemID = need.itemID, count = count }
+                end
+            end
+        end
+        return trip
+    end
+
+    -- Not queued yet: who would mail what.
+    trip.stage = "before"
+    for _, reagent in ipairs(recipe.reagents or {}) do
+        local want = (tonumber(reagent.quantity) or 0) * crafts
+        local need = want - (queue:HeldBy(crafter, reagent.itemID) or 0)
+        if need > 0 then
+            local holderKey, holderCount = Holder(records, crafter, reagent.itemID, Playing, selfKey, nil)
+            if holderKey and not leaveOut[holderKey] and not SameCharacter(records, holderKey, crafter) then
+                trip.mats[#trip.mats + 1] = { from = FullName(holderKey), itemID = reagent.itemID,
+                    count = math.min(need, holderCount) }
+                if holderCount < need then
+                    trip.short[#trip.short + 1] = { itemID = reagent.itemID, count = need - holderCount }
+                end
+            else
+                trip.short[#trip.short + 1] = { itemID = reagent.itemID, count = need }
+            end
+        end
+    end
+    return trip
+end
+
+--- The trip one crafted piece of gear takes from an alt to the character
+--- playing (Equipment's Who Makes It steps, 2026-12-03). Never raises,
+--- writes nothing; nil when there is none to show or on any error.
+function Butler:TripFor(itemID, recipeID)
+    local ok, trip = pcall(Trip, itemID, recipeID)
+    if ok and type(trip) == "table" then return trip end
+    return nil
+end
+
 --- Make the character playing's queued craft of a recipe, from Butler's
 --- click (a craft needs a real click, and Butler's is one). Started when
 --- the profession window shows the recipe; otherwise the Queue tab opens,

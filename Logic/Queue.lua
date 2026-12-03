@@ -1993,6 +1993,16 @@ function Queue:ForUpgrade(itemID, recipeID)
     return nil
 end
 
+--- The trip a crafted piece of gear takes from the alt who makes it to
+--- the character playing, for Equipment's Who Makes It steps (2026-12-03).
+--- Worked out in Logic/Butler.lua (Butler:TripFor), which says what it
+--- holds. Read only; nil when there is nothing to show.
+function Queue:TripFor(itemID, recipeID)
+    local butler = ns.Butler
+    if not (butler and butler.TripFor) then return nil end
+    return butler:TripFor(itemID, recipeID)
+end
+
 --- Open the window on the Queue tab, where the shopping list is.
 function Queue:ShowQueue()
     if not (ns.UI and ns.UI.Show) then return false end
