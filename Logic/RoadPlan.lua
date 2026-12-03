@@ -962,6 +962,10 @@ function RoadPlan:Plan(opts)
     -- Stop At: the road ends there (a stop already passed goes on to the next).
     local target = RoadPlan.StopFor(now, opts.stop)
     local learned = {}
+    -- Recipes the road learns on one of its steps: each later step of one
+    -- is still to learn too (`learnFirst`), so Queue Step buys its
+    -- materials rather than asking the queue for a recipe not known yet.
+    local toLearn = {}
     local steps = {}
     local stuck
 
@@ -1074,8 +1078,10 @@ function RoadPlan:Plan(opts)
                     orange = orange, tier = tier, done = done, price = candidate.price,
                     sells = candidate.price and candidate.price.sells,
                 }
+                if toLearn[record.recipeID] then step.learnFirst = true end
                 if not candidate.known and not learned[record.recipeID] then
                     step.learn = candidate.place
+                    toLearn[record.recipeID] = true
                     -- A quest the character is too low to take yet.
                     local need = candidate.place and candidate.place.kind == "quest" and candidate.place.level
                     if need and not done and (opts.level or 0) < need then
@@ -1093,7 +1099,7 @@ function RoadPlan:Plan(opts)
     -- The road already walked, from the first point and the first cap.
     local startCap = math.min(75, opts.max or 75)
     if now > 1 then Walk(1, now, startCap, true) end
-    learned = {}
+    learned, toLearn = {}, {}
     for _, candidate in ipairs(candidates) do
         if candidate.known then learned[candidate.record.recipeID] = true end
     end
@@ -1384,6 +1390,12 @@ end
 -- What the buttons do
 --------------------------------------------------------------------------------
 
+--- A step whose recipe is still to learn: the step that learns it, or a
+--- later step of the same recipe (a player's report, 2026-12-03).
+function RoadPlan.StillToLearn(step)
+    return type(step) == "table" and (step.learn ~= nil or step.learnFirst == true)
+end
+
 --- Queue Step: the step's crafts in the queue, or for a recipe still to
 --- learn, its materials on the list to buy (as Learn next's Queue materials).
 -- Only the step clicked (the owner, 2026-11-18): it once put the vendor
@@ -1398,7 +1410,7 @@ function RoadPlan:QueueStep(step, plan)
     if plan and queue.SetRoadBuys then
         pcall(queue.SetRoadBuys, queue, plan.line, {}, plan.professionName)
     end
-    if not step.learn and queue.Ensure then
+    if not RoadPlan.StillToLearn(step) and queue.Ensure then
         local ok, done = pcall(queue.Ensure, queue, step.recipeID, step.queueCrafts or step.crafts)
         if ok and done and queue.MarkRoadStep then
             pcall(queue.MarkRoadStep, queue, step.recipeID, plan and plan.line)

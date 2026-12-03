@@ -628,6 +628,30 @@ for _, step in ipairs(learns) do allNeeds = allNeeds + step.needs[1].count allCr
 check("materials for a recipe to learn add up too", bought[BAR] and bought[BAR][1], allNeeds)
 check("and the crafts tied to them", bought[BAR] and bought[BAR][2].crafts, allCrafts)
 
+-- A player's report (2026-12-03, Alchemy 239): Draught of Detect Undead,
+-- still to learn, made 5 then 6 on the next step. Queue Step on both put
+-- materials for 5 on the list, not 11: only the first step says where to
+-- learn it, so the second asked the queue for a recipe not known yet and
+-- nothing went on. Every step of a recipe still to learn buys materials.
+check("the road has two steps of the recipe to learn", #learns >= 2, true)
+learnAgain = Road:Plan({
+  line = 171, skill = 120, max = 125, level = 40, owned = {},
+  candidates = { (function() local c = Potion(96, "Learn", 100, 140, 160, 50, 0)
+    c.known = false c.place = { price = 0 } return c end)() },
+})
+learns = {}
+for _, step in ipairs(learnAgain.steps) do
+  if not step.done and step.kind == "craft" then learns[#learns + 1] = step end
+end
+check("only the first says where to learn it", learns[1].learn ~= nil and learns[2] and learns[2].learn == nil, true)
+ensured, bought = {}, {}
+for _, step in ipairs(learns) do Road:QueueStep(step) end
+check("as the road gives them: materials for every step add up", bought[BAR] and bought[BAR][1], allNeeds)
+check("as the road gives them: the crafts for every step", bought[BAR] and bought[BAR][2].crafts, allCrafts)
+check("nothing asks the queue for a recipe not known yet", ensured[96], nil)
+check("a later step knows its recipe is still to learn", learns[2] and Road.StillToLearn(learns[2]), true)
+check("a known recipe's step is not", Road.StillToLearn({ kind = "craft", recipeID = 2 }), false)
+
 print("\nCooking and First Aid: Expert from a book, Artisan from quests")
 local cookPlan = Road:Plan({ line = 185, skill = 125, max = 150, level = 31, candidates = {} })
 local expertBook

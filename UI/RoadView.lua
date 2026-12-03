@@ -618,7 +618,7 @@ end
 --- Queue Step, with a line in chat.
 function RoadView:QueueStep(step)
     if not ns.RoadPlan:QueueStep(step, self.plan) then return end
-    if step.learn then
+    if ns.RoadPlan.StillToLearn(step) then
         ns.Print(L.Format("You don't know %s yet, so its materials went on your list to buy. It goes in your queue once you learn it.", step.name))
     else
         ns.Print(L.Format("queued %dx %s", step.crafts, step.name))
