@@ -158,8 +158,59 @@ function Recipes:GetProfessions()
         end
     end
 
+    -- Cooking and First Aid are missing from the game's list on Forever,
+    -- so every reader lost them: Have Skill on Learn Next hid every Cooking
+    -- recipe at 225 Cooking (Discord, 2026-12-03), and the road, wishlist,
+    -- Butler and alts never saw the skill. Read them by their own lines.
+    local english = {}
+    for _, entry in ipairs(professions) do
+        english[Recipes.SKILL_LINE_PROFESSIONS[entry.skillLineID] or entry.name] = true
+    end
+    for _, entry in ipairs(Recipes.ReadSecondary(english)) do
+        professions[#professions + 1] = entry
+    end
+
     table.sort(professions, function(a, b) return a.name < b.name end)
     return professions
+end
+
+--- Cooking and First Aid under both of Forever's lines, the classic one
+--- last. The game's list of profession lines holds only the nine main
+--- ones on Forever.
+Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 } }
+
+--- Cooking and First Aid read by their own lines, each one learned and not
+--- in `have` (English names already read). Each entry carries the classic
+--- line, so EnglishProfessionName knows it in any client language. A line
+--- the client won't answer, or reads at 0, adds nothing.
+function Recipes.ReadSecondary(have)
+    local found = {}
+    local get = type(C_TradeSkillUI) == "table" and C_TradeSkillUI.GetProfessionInfoBySkillLineID
+    if type(get) ~= "function" then return found end
+
+    for _, pair in ipairs(Recipes.SECONDARY_LINES) do
+        local classic = pair[#pair]
+        local english = Recipes.SKILL_LINE_PROFESSIONS[classic]
+        if not (have and have[english]) then
+            local best
+            for _, skillLineID in ipairs(pair) do
+                -- Copied inside the pcall: a secret value raises when touched.
+                local ok, name, level, max = pcall(function()
+                    local info = get(skillLineID)
+                    if type(info) ~= "table" then return nil end
+                    local value = info.professionName
+                    return type(value) == "string" and value ~= "" and value .. "" or nil,
+                        tonumber(info.skillLevel) or 0, tonumber(info.maxSkillLevel) or 0
+                end)
+                if ok and max and max > 0 and (not best or max > best.maxSkillLevel) then
+                    best = { name = name or english, skillLineID = classic, skillLevel = level,
+                        maxSkillLevel = max, learned = true }
+                end
+            end
+            if best then found[#found + 1] = best end
+        end
+    end
+    return found
 end
 
 --- Every skill line the client lists, learned or not, under BOTH ID spaces.
@@ -269,55 +320,10 @@ function Recipes:GetLearnedProfessions()
     return learned
 end
 
---- Cooking and First Aid under both of Forever's lines, the classic one
---- second. The game's list of profession lines holds only the nine main
---- ones on Forever, so GetLearnedProfessions never has these two.
-Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 } }
-
---- GetLearnedProfessions, plus Cooking and First Aid read by their own
---- lines. A player at 225 Cooking ticked Have Skill on Learn Next and every
---- Cooking recipe went (Discord, 2026-12-03): Cooking was never read as
---- learned. Each added entry carries the classic line, so
---- EnglishProfessionName knows it in any client language.
+--- GetLearnedProfessions, kept for callers from before GetProfessions
+--- read Cooking and First Aid itself (2026-12-03).
 function Recipes:GetLearnedWithSecondary()
-    local learned, seen = {}, {}
-    for _, profession in ipairs(self:GetLearnedProfessions()) do
-        learned[#learned + 1] = profession
-        local ok, english = pcall(Recipes.EnglishProfessionName, profession)
-        seen[(ok and english) or profession.name] = true
-    end
-
-    local get = C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID
-    if type(get) ~= "function" then return learned end
-
-    for _, pair in ipairs(Recipes.SECONDARY_LINES) do
-        local classic = pair[#pair]
-        local english = Recipes.SKILL_LINE_PROFESSIONS[classic]
-        if not seen[english] then
-            local best
-            for _, skillLineID in ipairs(pair) do
-                -- Copied inside the pcall: a secret value raises when touched.
-                local ok, name, level, max = pcall(function()
-                    local info = get(skillLineID)
-                    if type(info) ~= "table" then return nil end
-                    local value = info.professionName
-                    return type(value) == "string" and value ~= "" and value .. "" or nil,
-                        tonumber(info.skillLevel) or 0, tonumber(info.maxSkillLevel) or 0
-                end)
-                if ok and max and max > 0 and (not best or max > best.maxSkillLevel) then
-                    best = { name = name or english, skillLineID = classic, skillLevel = level,
-                        maxSkillLevel = max, learned = true }
-                end
-            end
-            if best then
-                learned[#learned + 1] = best
-                seen[english] = true
-            end
-        end
-    end
-
-    table.sort(learned, function(a, b) return a.name < b.name end)
-    return learned
+    return self:GetLearnedProfessions()
 end
 
 --------------------------------------------------------------------------------

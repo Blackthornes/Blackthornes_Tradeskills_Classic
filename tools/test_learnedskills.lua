@@ -122,7 +122,14 @@ local function WithSecondary(name)
         if p.name == name then return p end
     end
 end
-check("the main list still leaves Cooking out", Level("Cooking") == nil)
+check("the main list reads Cooking too", Level("Cooking") == 225)
+Recipes:RefreshProfessions()
+local saved
+for _, p in ipairs(ns.db.characters[SELF].professions or {}) do
+    if Recipes.EnglishProfessionName(p) == "Cooking" then saved = p end
+end
+-- Butler, the alts and the road read the saved list, so Cooking must be in it.
+check("and saves it for the other readers", saved ~= nil and saved.skillLevel == 225)
 local cooking = WithSecondary("Cooking")
 check("Cooking is read by its own line", cooking ~= nil and cooking.skillLevel == 225)
 check("under the line the addon knows", cooking ~= nil and Recipes.EnglishProfessionName(cooking) == "Cooking")
@@ -136,5 +143,6 @@ for _, p in ipairs(Recipes:GetLearnedWithSecondary()) do if p.name == "Cooking" 
 check("listed by the game too, Cooking shows once", count == 1)
 C_TradeSkillUI.GetProfessionInfoBySkillLineID = function() error("secret") end
 check("a client that raises gives no made-up level", pcall(Recipes.GetLearnedWithSecondary, Recipes))
+check("nor raises in the main list", pcall(Recipes.GetProfessions, Recipes))
 
 print(("\n%d checks passed"):format(checks))
