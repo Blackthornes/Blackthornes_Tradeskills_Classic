@@ -704,7 +704,16 @@ local function AuctionNow(itemID, auction, link)
     local prices = ns.Prices
     if not (prices and prices.GetScanValue and prices.IsStale) then return nil end
     if prices:IsStale(itemID) then return nil end
-    local rival = PriceOf(itemID, link, "rival")
+    local rival
+    -- A random suffix copy compares with its own suffix's listings only:
+    -- with none up, the player is the only seller and nothing has dropped.
+    local suffixRival, isSuffix
+    if link and prices.GetSuffixRival then suffixRival, isSuffix = prices:GetSuffixRival(link) end
+    if isSuffix then
+        rival = suffixRival
+    else
+        rival = PriceOf(itemID, link, "rival")
+    end
     if not rival or rival <= 0 then return nil end
     local net = ns.Profit:NetFromListing(itemID, rival)
     return math.max(0, math.floor(net + 0.5))

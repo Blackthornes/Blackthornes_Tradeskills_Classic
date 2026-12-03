@@ -1236,6 +1236,30 @@ function Prices:GetLinkValue(link, which)
     return self:GetValue(itemID, which), false
 end
 
+--- Someone else's cheapest listing of this copy's own suffix, from a fresh
+--- reading. Second value: true when the copy is a random suffix copy at
+--- all. A suffix copy whose suffix nobody else lists (or that can't be
+--- placed yet) gets nil, never the item's rival, which is the cheapest of
+--- every OTHER suffix too: a lone seller of one suffix was told its price
+--- had dropped to another suffix's (a player's report, 2026-12-03). A copy
+--- with bonuses on an item that keeps suffix prices counts as a suffix copy
+--- even while its name is not loaded.
+function Prices:GetSuffixRival(link)
+    local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+    if not itemID then return nil, false end
+    local suffix = Prices.SuffixOf(link)
+    if not suffix then
+        local record = self:GetTable()[itemID]
+        local keeps = type(record) == "table" and type(record.suffixes) == "table" and next(record.suffixes) ~= nil
+        local bonuses = Util.LinkBonuses and Util.LinkBonuses(link) or {}
+        return nil, keeps and #bonuses > 0
+    end
+    local entry = self:GetSuffixEntry(itemID, suffix)
+    local fresh = ns.Config and ns.Config:Get("staleAfterSeconds") or (48 * 3600)
+    if entry and (tonumber(entry.seen) or 0) >= time() - fresh then return entry.rival, true end
+    return nil, true
+end
+
 --- One copy's price from its own suffix alone, as if each suffix were its
 --- own item: the suffix's recent price, or a price the player set (on the
 --- suffix, or "use" on the item). Nil when the suffix has none, never the
