@@ -14,6 +14,7 @@ local Cost = ns.NewModule("Cost")
 
 -- How deep to chase "should I craft this reagent instead of buying it".
 local MAX_SUBCRAFT_DEPTH = 3
+local HeldUnpricedPerUnit
 
 --------------------------------------------------------------------------------
 -- Reagent pricing
@@ -106,6 +107,41 @@ end
 --------------------------------------------------------------------------------
 
 --- Which cached recipe, if any, produces this item.
+--- A sub-craft with a material no one lists has no price, so the item was
+--- bought even when your characters held that material: fished Stonescale
+--- Eels sat on a herb alt while the alchemist was told to buy the oil (a
+--- player on Discord, 2026-12-03). When every unpriced material is one you
+--- hold enough of, on this character or another on this realm and side,
+--- making is priced at what the rest costs.
+--- @return copper per unit made, or nil
+HeldUnpricedPerUnit = function(subRecipeID, subResult, quantity)
+    if not (subResult.unpriced and #subResult.unpriced > 0 and subResult.partial) then
+        return nil
+    end
+    local recipe = ns.Recipes:GetAny(subRecipeID)
+    if not recipe then return nil end
+    local yield = math.max(1, recipe.quantityMin or 1)
+    local crafts = math.ceil((quantity or 1) / yield)
+    local inventory = ns.Inventory
+    for _, itemID in ipairs(subResult.unpriced) do
+        local per = 0
+        for _, line in ipairs(subResult.reagents or {}) do
+            if line.itemID == itemID then per = per + (line.quantity or 0) end
+        end
+        local held = 0
+        if inventory then
+            local ok, own = pcall(inventory.GetOwnedCount, inventory, itemID)
+            if ok and type(own) == "number" then held = held + own end
+            local okAlt, alts = pcall(inventory.GetAltTotal, inventory, itemID)
+            if okAlt and type(alts) == "number" then held = held + alts end
+        end
+        if per <= 0 or held < per * crafts then return nil end
+    end
+    local average = ((recipe.quantityMin or 1) + (recipe.quantityMax or 1)) / 2
+    if average <= 0 then average = 1 end
+    return subResult.partial / average
+end
+
 function Cost:FindRecipeForItem(itemID)
     if self.recipeByOutput == nil or self.recipeIndexStale then
         self:RebuildOutputIndex()
@@ -493,6 +529,10 @@ function Cost:GetCraftCost(recipeID, depth, visited, opts)
             if subRecipeID and not visited[subRecipeID] and source ~= "mine" then
                 local subResult = self:GetCraftCost(subRecipeID, depth + 1, visited, opts)
                 local perUnit = subResult and subResult.priceable and subResult.perUnit
+                -- No one lists a material, but your characters hold it.
+                if not perUnit and subResult then
+                    perUnit = HeldUnpricedPerUnit(subRecipeID, subResult, quantity)
+                end
 
                 -- Made on an alt, it comes by mail: the postage counts too,
                 -- as it does when the queue picks who makes it.
