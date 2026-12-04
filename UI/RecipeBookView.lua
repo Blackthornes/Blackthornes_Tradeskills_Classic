@@ -175,15 +175,64 @@ local function ListKey(state, opts, levels)
     }, "|")
 end
 
-local function ListKept(state, opts, levels)
+-- Recipes valued per frame slice while a view first shows (as the other
+-- tabs' lists, 4 ms).
+RecipeBookView.SLICE_MS = 4
+
+local function ListOpts(state, opts)
+    return {
+        profession = state.profession ~= ALL and state.profession or nil,
+        includeKnown = state.includeKnown,
+        search = state.search,
+        order = opts.order,
+    }
+end
+
+--- The kept list, or nil while it is valued over frames (`spread`, when
+--- the view or its tab was just picked): `onReady` runs once it is done.
+--- Valuing every recipe in one frame stalled the first show of Learn Next
+--- after a /reload (a Discord report, 2026-12-04).
+local function ListKept(state, opts, levels, spread, onReady)
     local key = ListKey(state, opts, levels)
-    if not (state.keptKey == key and state.keptRows) then
-        state.keptRows = ns.RecipeBook:List({
-            profession = state.profession ~= ALL and state.profession or nil,
-            includeKnown = state.includeKnown,
-            search = state.search,
-            order = opts.order,
-        })
+    local take = state.takeKept
+    state.takeKept = nil
+    if state.building then
+        if state.building.key == key then return nil end
+        state.building.worker:Cancel()
+        state.building = nil
+    end
+    if not ((take or state.keptKey == key) and state.keptRows) then
+        local RecipeBook = ns.RecipeBook
+        if spread and Util and type(Util.NewWorker) == "function" and RecipeBook.BeginList then
+            local job = RecipeBook:BeginList(ListOpts(state, opts))
+            local building = { key = key }
+            building.worker = Util.NewWorker({
+                budgetMs = RecipeBookView.SLICE_MS,
+                onItem = function(recipeID)
+                    if state.building ~= building then return end
+                    -- Hidden (another view, tab or the window shut): the next
+                    -- show builds afresh.
+                    if state.stillShowing and not state.stillShowing() then
+                        state.building = nil
+                        building.worker:Cancel()
+                        return
+                    end
+                    RecipeBook:ListOne(job, recipeID)
+                end,
+                onDone = function()
+                    if state.building ~= building then return end
+                    state.building = nil
+                    -- Kept as of when the walk began; the draw takes it.
+                    state.keptRows, state.keptKey = RecipeBook:FinishList(job), key
+                    state.takeKept = true
+                    onReady()
+                end,
+            })
+            state.building = building
+            building.worker:Start(job.items)
+            return nil
+        end
+        state.keptRows = RecipeBook:List(ListOpts(state, opts))
         state.keptKey = key
     end
     local rows = {}
@@ -724,7 +773,7 @@ local function NewView(opts)
         end
     end
 
-    function instance.Refresh()
+    function instance.Refresh(spread)
         if not widgets.list or not ns.RecipeBook then return end
 
         local options, first = ProfessionOptions()
@@ -759,7 +808,20 @@ local function NewView(opts)
             widgets.skill:SetText(table.concat(parts, "   ·   "))
         end
 
-        local rows = ListKept(state, opts, levels)
+        local rows = ListKept(state, opts, levels, spread, instance.Refresh)
+        if not rows then
+            -- Being valued over a few frames. A list drawn before stays up
+            -- until then; the first one says it is on its way.
+            if not state.drawnOnce then
+                widgets.list:SetData({})
+                widgets.empty:SetText(L["Working it out..."])
+                widgets.empty:SetShown(true)
+                widgets.summary:SetText("")
+                ShowNothing(widgets.detail)
+            end
+            return
+        end
+        state.drawnOnce = true
         -- Have Skill and Learn From (the Level Up tab's copy only): the same
         -- test as its LEARN NEXT line, with each way's count in the menu.
         local filteredOut = false
@@ -965,6 +1027,9 @@ local function NewView(opts)
 
     --- Fill `view`, a frame covering a tab below its view switch.
     function instance.Build(view)
+        state.stillShowing = function()
+            return type(view.IsVisible) ~= "function" or view:IsVisible() == true
+        end
         -- Before any row or heading is laid out: they read these widths.
         -- PROFIT carries its longest way tag, in this client's words.
         local tag, widest = "", -1
@@ -1230,9 +1295,11 @@ function RecipeBookView.WithSwitch(spec)
         end
     end
 
-    local function RefreshView()
+    --- `spread`: the view or its tab was just picked, so Learn Next may
+    --- value its recipes over a few frames.
+    local function RefreshView(spread)
         if tab.view == "learn" then
-            learn.Refresh()
+            learn.Refresh(spread == true)
         elseif Extra(tab.view) then
             Extra(tab.view).refresh()
         else
@@ -1254,7 +1321,7 @@ function RecipeBookView.WithSwitch(spec)
 
         if strip and strip.Select then strip:Select(tab.view) end
 
-        RefreshView()
+        RefreshView(true)
     end
 
     -- The views are tabs along the top, as on Sales and Disenchanting (the

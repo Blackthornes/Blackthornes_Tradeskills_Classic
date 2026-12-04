@@ -182,6 +182,18 @@ check("skill order starts lowest", bySkill[1].name, "Embossed Leather Vest")
 check("then the next skill up", bySkill[2].name, "Fine Leather Cloak")
 check("an unknown skill goes last", bySkill[#bySkill].name, "Forever Bag")
 
+-- Learn Next values the list over frames (BeginList, ListOne, FinishList):
+-- the same rows in the same order as List in one go.
+for _, opts in ipairs({ { profession = "Leatherworking", order = "skill" }, { search = "boots" },
+    { profession = "Tailoring", includeKnown = true }, {} }) do
+  local job = Book:BeginList(opts)
+  for _, id in ipairs(job.items) do Book:ListOne(job, id) end
+  local stepped, whole = Book:FinishList(job), Book:List(opts)
+  local same = #stepped == #whole
+  for i = 1, #whole do same = same and stepped[i].recipeID == whole[i].recipeID end
+  check("a step by step list matches the whole (" .. (opts.profession or opts.search or "all") .. ")", same, true)
+end
+
 print("\nthe tooltip")
 local lines = Book:TooltipLines(PATTERN_BOOTS)
 check("teaches", Line(lines, "Teaches")[2], "Fine Leather Boots  (Leatherworking 90)")

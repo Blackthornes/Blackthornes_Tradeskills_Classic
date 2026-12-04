@@ -2746,7 +2746,8 @@ end
 --- The tab was picked (UI:SelectTab): My Crafts ranks a few recipes a frame.
 local function RefreshPicked()
     spreadNext = true
-    local ok, err = pcall(RefreshView)
+    -- The view switch's Refresh takes `spread` for Learn Next too.
+    local ok, err = pcall(RefreshView, switch ~= nil or nil)
     spreadNext = false
     if not ok then error(err, 0) end
 end

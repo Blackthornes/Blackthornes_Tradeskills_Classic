@@ -963,51 +963,82 @@ RecipeBook.SpecialtyNeeded = SpecialtyNeeded
 --   value fields..., learn, known, knownBy, needs (the specialty key it
 --   needs while none is picked) }
 function RecipeBook:List(opts)
+    local job = self:BeginList(opts)
+    for _, recipeID in ipairs(job.items) do self:ListOne(job, recipeID) end
+    return self:FinishList(job)
+end
+
+--- The list in three steps, so a view can value its recipes over several
+--- frames (Util.NewWorker): every row is one recipe valued, about 2,350
+--- for All professions. The first show of Learn Next after a /reload did
+--- all of it in one frame and stalled (a Discord report, 2026-12-04).
+--
+-- @return job, its `items` the recipe IDs to hand to ListOne in turn
+function RecipeBook:BeginList(opts)
     opts = opts or {}
-    local needle = opts.search and opts.search ~= "" and opts.search:lower() or nil
-
-    local rows = {}
-    for recipeID, record in pairs((self:GetAll())) do
-        if (not opts.profession or record.profession == opts.profession)
-            and (not needle or (record.name or ""):lower():find(needle, 1, true)) then
-            local knownBy = self:WhoKnows(record)
-            local known = self:KnowsIt(record, knownBy)
-
-            local needs
-            if not known then needs = SpecialtyNeeded(record) end
-            if needs == false then
-                -- Another specialty of this line: never learnable here.
-            elseif opts.includeKnown or not known then
-                local value = self:Value(record)
-                local learn = self:LearnFrom(record)
-
-                rows[#rows + 1] = {
-                    recipeID = recipeID,
-                    record = record,
-                    name = record.name or L.Format("recipe %s", recipeID),
-                    profession = record.profession,
-                    skill = record.skill,
-                    outputItemID = record.outputItemID,
-                    cost = value.cost,
-                    back = value.back,
-                    backWay = value.backWay,
-                    returns = value.returns,
-                    auction = value.returns and value.returns.auction or nil,
-                    disenchant = value.returns and value.returns.disenchant or nil,
-                    profit = value.profit,
-                    price = value.price,
-                    priceHow = value.priceHow,
-                    payback = value.payback,
-                    learn = learn,
-                    known = known,
-                    knownBy = knownBy,
-                    needs = needs,
-                }
-            end
+    local job = {
+        opts = opts,
+        needle = opts.search and opts.search ~= "" and opts.search:lower() or nil,
+        items = {},
+        rows = {},
+        all = (self:GetAll()),
+    }
+    for recipeID, record in pairs(job.all) do
+        if not opts.profession or record.profession == opts.profession then
+            job.items[#job.items + 1] = recipeID
         end
     end
+    return job
+end
 
-    if opts.order == "skill" then
+--- One recipe of a BeginList job: valued and kept when it belongs.
+function RecipeBook:ListOne(job, recipeID)
+    local record = job.all[recipeID]
+    if not record then return end
+    local opts, needle = job.opts, job.needle
+    if needle and not (record.name or ""):lower():find(needle, 1, true) then return end
+
+    local knownBy = self:WhoKnows(record)
+    local known = self:KnowsIt(record, knownBy)
+
+    local needs
+    if not known then needs = SpecialtyNeeded(record) end
+    if needs == false then return end
+    -- Another specialty of this line: never learnable here.
+    if not (opts.includeKnown or not known) then return end
+
+    local value = self:Value(record)
+    local learn = self:LearnFrom(record)
+
+    local rows = job.rows
+    rows[#rows + 1] = {
+        recipeID = recipeID,
+        record = record,
+        name = record.name or L.Format("recipe %s", recipeID),
+        profession = record.profession,
+        skill = record.skill,
+        outputItemID = record.outputItemID,
+        cost = value.cost,
+        back = value.back,
+        backWay = value.backWay,
+        returns = value.returns,
+        auction = value.returns and value.returns.auction or nil,
+        disenchant = value.returns and value.returns.disenchant or nil,
+        profit = value.profit,
+        price = value.price,
+        priceHow = value.priceHow,
+        payback = value.payback,
+        learn = learn,
+        known = known,
+        knownBy = knownBy,
+        needs = needs,
+    }
+end
+
+--- The rows of a BeginList job, in the order asked.
+function RecipeBook:FinishList(job)
+    local rows = job.rows
+    if job.opts.order == "skill" then
         -- A recipe whose skill is not known (one only a profession window
         -- has shown) goes after the rest.
         table.sort(rows, function(a, b)
