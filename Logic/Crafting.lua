@@ -497,6 +497,16 @@ function Crafting:OnBagUpdate()
     for recipeID, cast in pairs(casts) do
         if now - cast.at > CAST_KEPT_FOR then casts[recipeID] = nil end
     end
+    -- An item held back for a cast that has gone stale was not part of a
+    -- craft after all: it goes back into the snapshot, uncounted.
+    for output, part in pairs(self.heldBack or {}) do
+        if not casts[part.recipeID] then
+            if self.seen and self.seen[output] then
+                self.seen[output] = self.seen[output] + part.count
+            end
+            self.heldBack[output] = nil
+        end
+    end
     local castsKnown = false
     for _, entry in ipairs(entries) do
         if casts[entry.recipeID] then castsKnown = true end
@@ -601,6 +611,25 @@ function Crafting:OnBagUpdate()
         ns.Queue:Notify()
     end
 
+    -- Part of one craft's items. A craft that makes 2 can land them in two
+    -- bag updates, one item each, when the stack in the bags is full and the
+    -- second goes to a new slot. Each half on its own was less than a craft,
+    -- so neither counted and that craft stayed on the queue. While a cast of
+    -- the recipe is still waiting for its items, the part is held back and
+    -- added to what turns up next.
+    local heldBack = {}
+    for _, entry in ipairs(entries) do
+        local recipe = ns.Recipes:GetAny(entry.recipeID)
+        local output = recipe and recipe.outputItemID
+        local part = output and unclaimed[output]
+        local cast = casts[entry.recipeID]
+        if part and part > 0 and part < math.max(1, recipe.quantityMin or 1)
+            and cast and cast.count > 0 and heldBack[output] == nil then
+            heldBack[output] = { count = part, recipeID = entry.recipeID }
+        end
+    end
+    self.heldBack = heldBack
+
     self.walking = false
     self:RememberOutputs()
     if madeNow > 0 then self:NoteQueueMade(madeNow) end
@@ -678,6 +707,19 @@ function Crafting:RememberOutputs()
 
         if recipe and recipe.outputItemID then
             self.seen[recipe.outputItemID] = ns.Inventory:GetBagCount(recipe.outputItemID)
+        end
+    end
+
+    -- Items held back as part of a craft (see OnBagUpdate) are left out of
+    -- the snapshot, so they count with the rest of that craft's items. Only
+    -- while the cast is still waiting: a stale one lets them go.
+    local now = GetTime()
+    for output, part in pairs(self.heldBack or {}) do
+        local cast = self.casts and self.casts[part.recipeID]
+        if self.seen[output] and cast and cast.count > 0 and now - cast.at <= CAST_KEPT_FOR then
+            self.seen[output] = math.max(0, self.seen[output] - part.count)
+        else
+            self.heldBack[output] = nil
         end
     end
 end
