@@ -560,7 +560,8 @@ local function UpdateCraftRow(row, entry)
         -- made the column add up to more than the total under it.
         row.profit:SetText(L["used"])
         row.profit:SetTextColor(Theme.Unpack("dim"))
-    elseif sale and sale.priceable then
+    elseif sale and sale.priceable and not sale.priceDerived then
+        -- A guessed price (never scanned) is not counted (Queue.ProfitCounts).
         local priced = entryCosts[entry]
         local total = priced and priced.profit or (sale.profit * entry.quantity)
         row.profit:SetText(Util.FormatMoney(total, { short = true }))

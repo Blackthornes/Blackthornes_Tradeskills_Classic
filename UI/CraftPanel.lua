@@ -477,7 +477,13 @@ local function RowFor(recipeID, recipe, opts, search, tally)
                 recipeID = recipeID,
                 name = name,
                 outputItemID = recipe.outputItemID,
-                priceable = (analysis and analysis.priceable) == true,
+                -- Never scanned, the price is the materials plus the
+                -- markup, so the profit is only ever the markup: shown as
+                -- "not scanned yet" and sorted with the unpriced, as the
+                -- tooltip and the queue count it (on Discord, 2026-12-04:
+                -- 8g 75s each here, a 19g loss in the tooltip).
+                priceable = (analysis and analysis.priceable) == true and not analysis.priceDerived,
+                priceDerived = (analysis and analysis.priceable and analysis.priceDerived) and true or nil,
                 profit = (analysis and analysis.profit) or 0,
 
                 -- Which way the profit is for, and what each way makes,
@@ -495,7 +501,8 @@ local function RowFor(recipeID, recipe, opts, search, tally)
                 materialCost = analysis and analysis.cost
                     and analysis.cost.priceable and analysis.cost.total or nil,
                 rank = RankOf(analysis),
-                reason = analysis and analysis.reason or nil,
+                reason = analysis and (analysis.reason
+                    or (analysis.priceable and analysis.priceDerived and L["not scanned yet"])) or nil,
                 soulbound = (analysis and analysis.soulbound) == true,
                 craftable = ns.Profit:GetCraftableCount(recipeID) or 0,
                 queued = (queued and queued.quantity) or 0,
@@ -1086,6 +1093,9 @@ local function ShowRowTooltip(row, line)
     if line.priceable then
         GameTooltip:AddDoubleLine(L["Profit each"],
             Util.FormatMoney(line.profit, { noColor = true }), 0.7, 0.7, 0.7, 1, 1, 1)
+    elseif line.priceDerived then
+        local r, g, b = Theme.Unpack("muted")
+        GameTooltip:AddDoubleLine(L["Profit each"], L["not scanned yet"], 0.7, 0.7, 0.7, r, g, b)
     else
         GameTooltip:AddLine(line.reason or L["No price data for this yet"], 0.9, 0.38, 0.31)
     end
@@ -1096,8 +1106,13 @@ local function ShowRowTooltip(row, line)
         local r, g, b = 0.7, 0.7, 0.7
         if way.chosen then r, g, b = Theme.Unpack("accent") end
         local vr, vg, vb = Theme.Unpack(way.profit >= 0 and "profit" or "loss")
-        GameTooltip:AddDoubleLine(label, Util.FormatMoney(way.profit, { noColor = true }),
-            r, g, b, vr, vg, vb)
+        local value = Util.FormatMoney(way.profit, { noColor = true })
+        -- The auction house's price is only a guess until it is scanned.
+        if way.way == "auction" and line.priceDerived then
+            value = L["not scanned yet"]
+            vr, vg, vb = Theme.Unpack("muted")
+        end
+        GameTooltip:AddDoubleLine(label, value, r, g, b, vr, vg, vb)
     end
 
     -- Above materials, because on a profession still climbing it is the thing

@@ -17,6 +17,15 @@ local function EntryProfit(entry)
     return ns.Profit:Analyse(entry.recipeID)
 end
 
+--- Whether a craft's profit counts toward the queue. An item never
+--- scanned is priced at its materials plus the markup (priceDerived), a
+--- guess nobody has paid, so its profit is left out like a craft with no
+--- price (on Discord, 2026-12-04: 8g 75s each shown while the tooltip
+--- said a 19g loss at the vendor).
+local function ProfitCounts(analysis)
+    return analysis ~= nil and analysis.priceable == true and not analysis.priceDerived
+end
+
 --- One key for a realm name, the same on every account of one player.
 --- Forever's GetRealmName names the server behind the realm, and each of a
 --- player's accounts can sit on a different one ("CAMWOW US2 Realm 7 PvE"
@@ -31,6 +40,7 @@ local function RealmKey(name)
 end
 
 local Queue = ns.NewModule("Queue")
+Queue.ProfitCounts = ProfitCounts
 
 --------------------------------------------------------------------------------
 -- Entries
@@ -1747,7 +1757,7 @@ function Queue:EntryEarns(entry, costs)
     if profit == nil and ns.Profit and ns.Profit.Analyse then
         -- The same profit sum as the row shows (EntryProfit).
         local analysis = EntryProfit(entry)
-        if analysis and analysis.priceable and analysis.profit then
+        if ProfitCounts(analysis) and analysis.profit then
             profit = analysis.profit * count
         end
     end
@@ -2463,7 +2473,7 @@ function Queue:BuildEntryCosts()
             -- no profit: only the materials are known.
             result[entry] = {
                 cost = cost,
-                profit = analysis.priceable
+                profit = ProfitCounts(analysis)
                     and (analysis.profit * count + analysis.totalCost * count - cost) or nil,
             }
         end

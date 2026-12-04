@@ -1083,6 +1083,30 @@ do
   ns.Upgrades, SETTINGS = oldUpgrades, oldSettings
 end
 
+--------------------------------------------------------------------------------
+-- A craft never scanned
+--------------------------------------------------------------------------------
+
+-- On Discord (2026-12-04): Tooled Leather Epaulets, never scanned, showed
+-- 8g 75s 97c each here while its tooltip said a 19g loss. Its price was the
+-- materials plus the markup, so the profit was the markup and nothing more.
+do
+  RECIPES[105] = { recipeID = 105, name = "Tooled Leather Epaulets", outputItemID = 5964 }
+  ANALYSIS[105] = { priceable = true, priceDerived = true, profit = 87597 }
+  local rows = CraftPanel:GetRows({ sortBy = "profit" })
+  local epaulets
+  for _, row in ipairs(rows) do if row.recipeID == 105 then epaulets = row end end
+  check("a never-scanned craft shows no profit", epaulets.priceable, false)
+  check("it says not scanned yet", epaulets.reason, "not scanned yet")
+  check("and is marked for the tooltip", epaulets.priceDerived, true)
+  check("it sorts after the crafts that are priced", rows[3].priceable, false)
+  check("the best-paying craft stays first", rows[1].name, "Rough Sharpening Stone")
+  ANALYSIS[105].priceDerived = nil
+  rows = CraftPanel:GetRows({ sortBy = "profit" })
+  check("once scanned, its profit shows and leads", rows[1].name, "Tooled Leather Epaulets")
+  RECIPES[105], ANALYSIS[105] = nil, nil
+end
+
 print("")
 if failed > 0 then
   error(string.format("FAIL -- %d of %d craft pane checks wrong", failed, passed + failed))
