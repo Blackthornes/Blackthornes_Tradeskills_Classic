@@ -3570,6 +3570,11 @@ L["Your characters don't use it yet."] = "Tus personajes aún no lo usan."
 L["For example"] = "Por ejemplo"
 L["Used In Recipes:"] = "Usado en recetas:"
 L["Shows which professions use a material and how many of your recipes need it. Hold Shift for the recipe names."] = "Muestra qué profesiones usan un material y cuántas de tus recetas lo necesitan. Mantén Mayús para ver el nombre de las recetas."
+L["Worth more as"] = "Vale más como"
+L["Worth More As:"] = "Vale más como:"
+L["%s, %s each"] = "%s, %s cada uno"
+L["Worth More As on Tooltips:"] = "«Vale más como» en descripciones:"
+L["On a material, shows a craft you know that is worth more than selling it."] = "En un material, muestra un objeto que sabes fabricar y que vale más que venderlo."
 -- Mute All Sounds (2026-11-12)
 
 -- Gold an hour, buy the parts or make them

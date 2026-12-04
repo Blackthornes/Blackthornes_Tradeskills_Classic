@@ -3571,6 +3571,11 @@ L["Your characters don't use it yet."] = "Твои персонажи пока �
 L["For example"] = "Например"
 L["Used In Recipes:"] = "Используется в рецептах:"
 L["Shows which professions use a material and how many of your recipes need it. Hold Shift for the recipe names."] = "Показывает, какие профессии используют материал и скольким твоим рецептам он нужен. Удерживай Shift, чтобы увидеть названия рецептов."
+L["Worth more as"] = "Дороже как"
+L["Worth More As:"] = "Дороже как:"
+L["%s, %s each"] = "%s, %s за штуку"
+L["Worth More As on Tooltips:"] = "«Дороже как» в подсказках:"
+L["On a material, shows a craft you know that is worth more than selling it."] = "На материале показывает предмет, который вы умеете делать и который стоит дороже продажи."
 -- Mute All Sounds (2026-11-12)
 
 -- Gold an hour, buy the parts or make them

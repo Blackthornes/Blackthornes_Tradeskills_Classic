@@ -1661,6 +1661,12 @@ local function Build(outer)
 
     widgets.usedInTooltips = ShiftDropdown(usedInTipRow, "usedin", "tooltipUsedIn")
 
+    -- A Discord ask (2026-12-04): the Sell list's "Worth more as" line.
+    local worthMoreTipRow = CreateRow(pages.tooltips, 1, L["Worth More As on Tooltips:"],
+        L["On a material, shows a craft you know that is worth more than selling it."])
+
+    widgets.worthMoreTooltips = ShiftDropdown(worthMoreTipRow, "worthmore", "tooltipWorthMore")
+
     CreateSection(pages.look, 1, L["SHOWN IN THE GAME"])
     -- Its own row (a player's report, 2026-10-09): beside the tick box it
     -- started 340 pixels in and ran past the column into the next one.
@@ -3077,6 +3083,7 @@ local function Refresh()
     if widgets.crateTooltips then ShowShiftMode(widgets.crateTooltips) end
     ShowShiftMode(widgets.boughtTooltips)
     ShowShiftMode(widgets.usedInTooltips)
+    ShowShiftMode(widgets.worthMoreTooltips)
     widgets.openWithShops:SetChecked(Config:Get("openWithShops") == true)
     widgets.openAtAuction:SetChecked(Config:Get("openAtAuction") ~= false)
     widgets.openAtProfessions:SetChecked(Config:Get("openAtProfessions") ~= false)

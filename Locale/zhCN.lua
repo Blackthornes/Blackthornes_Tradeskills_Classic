@@ -3567,6 +3567,11 @@ L["Your characters don't use it yet."] = "你的角色还没有用到它。"
 L["For example"] = "例如"
 L["Used In Recipes:"] = "用于配方："
 L["Shows which professions use a material and how many of your recipes need it. Hold Shift for the recipe names."] = "显示哪些专业会用到这个材料，以及你有多少配方需要它。按住 Shift 查看配方名称。"
+L["Worth more as"] = "做成更值钱"
+L["Worth More As:"] = "做成更值钱："
+L["%s, %s each"] = "%s，每个%s"
+L["Worth More As on Tooltips:"] = "鼠标提示里的“做成更值钱”："
+L["On a material, shows a craft you know that is worth more than selling it."] = "在材料上显示一个你会做、比直接卖更值钱的物品。"
 -- Mute All Sounds (2026-11-12)
 
 -- Gold an hour, buy the parts or make them

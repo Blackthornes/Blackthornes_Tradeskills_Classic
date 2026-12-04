@@ -338,6 +338,11 @@ local DEFAULTS = {
         -- 2026-11-17). See ItemTooltip:AddUsedInLines. Never rename it.
         tooltipUsedIn = true,
 
+        -- The Sell list's "Worth more as" craft, on an item's tooltip (a
+        -- Discord ask, 2026-12-04). Off until the player turns it on. See
+        -- ItemTooltip:AddWorthMoreLine. Never rename it.
+        tooltipWorthMore = false,
+
         -- Off, Shift or Always for each tooltip line (asked 2026-10-18):
         -- true keeps that line for while Shift is held. Whether a line is on
         -- stays in its own setting above, and the sales lines' Shift is
@@ -350,6 +355,7 @@ local DEFAULTS = {
         tooltipCrateShift = false,
         tooltipBoughtShift = false,
         tooltipUsedInShift = false,
+        tooltipWorthMoreShift = false,
 
         -- A green arrow on the icon of any gear that is an upgrade for the
         -- character playing, as Blackthornes Equipment judges it. Does

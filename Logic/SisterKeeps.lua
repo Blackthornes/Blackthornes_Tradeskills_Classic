@@ -331,12 +331,12 @@ function SisterKeeps:Hold(itemID, held, count, price)
     return answer[1], answer[2], answer[3]
 end
 
---- Why to craft it first, or nil: a recipe the character playing knows
---- (Butler:CraftFor, the check Butler's Craft group uses) makes one of it
---- worth more than one listed at `price` brings after the cut. Only while
---- "Craft First" is ticked.
-function SisterKeeps:CraftReason(itemID, count, price)
-    if not self:CraftFirst() then return nil end
+--- The craft that beats selling, or nil: a recipe the character playing
+--- knows (Butler:CraftFor, the check Butler's Craft group uses) makes one
+--- of it worth more than one listed at `price` brings after the cut.
+--- Returns the craft's name and what one of the item is worth in it, in
+--- copper. The Sell list and the item tooltip both ask this.
+function SisterKeeps:BetterCraft(itemID, count, price)
     price = tonumber(price)
     local butler = ns.Butler
     if not (price and price > 0 and butler and butler.CraftFor) then return nil end
@@ -353,7 +353,15 @@ function SisterKeeps:CraftReason(itemID, count, price)
     local name = craft.itemID and ns.Util and ns.Util.GetItemName
         and ns.Util.GetItemName(craft.itemID, craft.name) or craft.name
     if type(name) ~= "string" or name == "" then return nil end
-    local copper = math.floor(perItem + 0.5)
+    return name, math.floor(perItem + 0.5)
+end
+
+--- Why to craft it first, or nil: BetterCraft found one. Only while
+--- "Craft First" is ticked.
+function SisterKeeps:CraftReason(itemID, count, price)
+    if not self:CraftFirst() then return nil end
+    local name, copper = self:BetterCraft(itemID, count, price)
+    if not name then return nil end
     local money = ns.Util and ns.Util.FormatMoney and ns.Util.FormatMoney(copper) or tostring(copper)
     return L.Format("Worth more as %s: %s each", name, money)
 end
