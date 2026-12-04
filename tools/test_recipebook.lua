@@ -335,6 +335,36 @@ has = { tribal = true }
 local mine = Find(Book:List({ profession = "Leatherworking" }), 2158)
 check("the right specialty keeps the recipe", mine ~= nil, true)
 check("with no note", mine and mine.needs, nil)
+
+-- 9. A specialty built on another (Master Swordsmith on Weaponsmith) is
+--    still open to a Weaponsmith who has picked none of the three: its
+--    recipes stay, marked. They were left off as another specialty's
+--    (found 2026-12-04). An Armorsmith, or a Master Hammersmith, never
+--    learns them, and a smith with no specialty yet still sees them.
+ns.LearnNext = {
+  SPECIALTIES = {
+    armor = { 165, 9788, "Armorsmith" }, weapon = { 165, 9787, "Weaponsmith" },
+    sword = { 165, 17039, "Master Swordsmith", "weapon" },
+    hammer = { 165, 17040, "Master Hammersmith", "weapon" },
+  },
+  NeedsSpecialty = function(record) return record.recipeID == 2158 and "sword" or nil end,
+  HasSpecialty = function(key) return has[key] == true end,
+  HasAnySpecialty = function() return has.armor == true or has.weapon == true end,
+}
+has = { weapon = true }
+local sword = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("a Weaponsmith with no master pick keeps the sword recipe", sword ~= nil, true)
+check("and it says which specialty it needs", sword and sword.needs, "sword")
+has = { weapon = true, hammer = true }
+check("a Master Hammersmith never learns it", Find(Book:List({ profession = "Leatherworking" }), 2158), nil)
+has = { armor = true }
+check("an Armorsmith never learns it", Find(Book:List({ profession = "Leatherworking" }), 2158), nil)
+has = {}
+sword = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("no specialty yet keeps it", sword and sword.needs, "sword")
+has = { weapon = true, sword = true }
+sword = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("a Master Swordsmith keeps it, with no note", sword ~= nil and sword.needs == nil, true)
 ns.LearnNext = nil
 
 -- Can Learn: the alt who could learn it (2026-11-27).

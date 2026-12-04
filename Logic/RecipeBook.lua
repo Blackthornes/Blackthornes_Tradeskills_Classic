@@ -936,6 +936,16 @@ local function SpecialtyNeeded(record)
     local key = learn.NeedsSpecialty(record)
     if not key or learn.HasSpecialty(key) then return nil end
     local row = learn.SPECIALTIES and learn.SPECIALTIES[key]
+    -- One built on another (Master Swordsmith on Weaponsmith) is still open
+    -- to a character with that one and none of the others built on it: a
+    -- Weaponsmith with no master pick lost every master recipe here
+    -- (found 2026-12-04).
+    if row and row[4] and learn.HasSpecialty(row[4]) then
+        for other, more in pairs(learn.SPECIALTIES) do
+            if other ~= key and more[4] == row[4] and learn.HasSpecialty(other) then return false end
+        end
+        return key
+    end
     if row and learn.HasAnySpecialty and learn.HasAnySpecialty(row[1]) then return false end
     return key
 end
