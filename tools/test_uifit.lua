@@ -1420,6 +1420,74 @@ check("a chip picks its Sort By", picked, "bags")
 ns.Queue.SORTS, ns.Queue.SortBy, ns.Queue.SetSortBy, ns.Queue.EntryEarns =
     savedSorts, savedSortBy, savedSet, savedEarns
 
+-- Click a queued craft to see only its materials (a player asked,
+-- 2026-12-04): the heading says the craft, Show All brings the whole list
+-- back, and so does a second click on the row.
+do
+local pickQueue = { { recipeID = 701, quantity = 2 }, { recipeID = 704, quantity = 3 } }
+local wholeList = { { itemID = 1, needed = 4, have = 0, shortfall = 4 }, { itemID = 2, needed = 1, have = 0, shortfall = 1 } }
+local oneList = { { itemID = 1, needed = 2, have = 0, shortfall = 2 } }
+local askedFor
+local pickSaved = {}
+local pickStubs = {
+    Shown = function() return pickQueue end,
+    GetAll = function() return pickQueue end,
+    Ordered = function(_, list) return list end,
+    GetEntryCosts = function() return {} end,
+    GetShoppingList = function() return wholeList end,
+    ShoppingListFor = function(_, entry) askedFor = entry; return oneList end,
+    GetTotals = function() return { crafts = 5, cost = 0, profit = 0, priceable = true } end,
+    GetShoppingTotal = function() return 0, 0 end,
+    GetCraftTime = function() return nil end,
+    Count = function() return #pickQueue end,
+    Held = function() return false end,
+}
+for key, fn in pairs(pickStubs) do pickSaved[key] = ns.Queue[key]; ns.Queue[key] = fn end
+local savedCrafting = ns.Crafting
+ns.Crafting = setmetatable({ IsBusy = function() return false end, GetNextReady = function() return nil end,
+    ToolMissing = function() return false end, GetReadiness = function() return true end },
+    { __index = function(_, key) if key ~= "active" then return function() end end end })
+local savedInventory = ns.Inventory
+ns.Inventory = setmetatable({ HasReadBankThisSession = function() return true end }, { __index = savedInventory })
+local showAllButton, realButton = nil, Widgets.CreateButton
+Widgets.CreateButton = function(parent, label, ...)
+    local button = realButton(parent, label, ...)
+    if label == "Show All" then showAllButton = button end
+    return button
+end
+listsBefore = #made.CreateScrollList
+UI.tabs.queue.build(Region(UI.window))
+Widgets.CreateButton = realButton
+craftList = made.CreateScrollList[listsBefore + 1]
+local materialList = made.CreateScrollList[listsBefore + 2]
+craftList.height, materialList.height = 200, 200
+local okPick, pickErr = pcall(UI.tabs.queue.refresh)
+check("the Queue tab draws with nothing picked" .. (okPick and "" or (": " .. tostring(pickErr))), okPick, true)
+check("Show All is hidden with nothing picked", showAllButton ~= nil and showAllButton:IsShown(), false)
+check("the whole list shows", materialList.data and #materialList.data, 2)
+local pickRow = craftList.rows[1]
+pickRow.scripts.OnClick(pickRow, "LeftButton")
+check("a left-click asks for that craft's list", askedFor, pickQueue[1])
+check("only its materials show", materialList.data and #materialList.data, 1)
+check("Show All shows", showAllButton:IsShown(), true)
+check("the picked row is lit", pickRow.selected, true)
+check("the other row is not", craftList.rows[2].selected, false)
+pickRow.scripts.OnClick(pickRow, "LeftButton")
+check("a second click puts the whole list back", materialList.data and #materialList.data, 2)
+check("and hides Show All", showAllButton:IsShown(), false)
+pickRow.scripts.OnClick(pickRow, "LeftButton")
+showAllButton.scripts.OnClick(showAllButton, "LeftButton")
+check("Show All puts the whole list back", materialList.data and #materialList.data, 2)
+pickRow.scripts.OnClick(pickRow, "LeftButton")
+table.remove(pickQueue, 1)
+UI.tabs.queue.refresh()
+check("a picked craft taken off: the whole list again", materialList.data and #materialList.data, 2)
+check("with Show All hidden", showAllButton:IsShown(), false)
+for key in pairs(pickStubs) do ns.Queue[key] = pickSaved[key] end
+ns.Crafting = savedCrafting
+ns.Inventory = savedInventory
+end
+
 --------------------------------------------------------------------------------
 
 print("")

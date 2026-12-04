@@ -2521,7 +2521,76 @@ function Queue:GetReservedItems()
     return reserved
 end
 
-function Queue:BuildShoppingList()
+--- One queued craft and the sub-crafts on the queue that make its
+--- materials, each sub-craft cut to this craft's share of it (a player
+--- asked, 2026-12-04: click a craft on the Queue tab to see only what it
+--- needs). Its own materials count as if it were the only craft.
+-- @return a list in the queue's shape, for BuildShoppingList; nil when the
+--   craft is not on the queue
+function Queue:ScopeFor(picked)
+    if type(picked) ~= "table" or not picked.recipeID then return nil end
+    local all = self:Reachable()
+    local onQueue = false
+    for _, entry in ipairs(all) do
+        if entry == picked then onQueue = true break end
+    end
+    if not onQueue then return nil end
+
+    local function ReagentUnits(entry, itemID, quantity)
+        local recipe = ns.Recipes:GetAny(entry.recipeID)
+        for _, reagent in ipairs(recipe and recipe.reagents or {}) do
+            if reagent.itemID == itemID then return reagent.quantity * (quantity or entry.quantity or 0) end
+        end
+        return 0
+    end
+
+    local scope = { { recipeID = picked.recipeID, quantity = picked.quantity,
+        isDependency = picked.isDependency, crafter = picked.crafter } }
+    local seen = { [picked] = true }
+    local index = 1
+    while index <= #scope and index <= 64 do
+        local item = scope[index]
+        local recipe = ns.Recipes:GetAny(item.recipeID)
+        for _, reagent in ipairs(recipe and recipe.reagents or {}) do
+            for _, sub in ipairs(all) do
+                local made = sub.isDependency and not seen[sub] and ns.Recipes:GetAny(sub.recipeID)
+                if made and made.outputItemID == reagent.itemID
+                    and type(sub.forRecipes) == "table" and sub.forRecipes[item.recipeID] then
+                    -- What every craft it serves takes of it, so this
+                    -- craft gets only its share of a shared sub-craft.
+                    local total = 0
+                    for _, other in ipairs(all) do
+                        if sub.forRecipes[other.recipeID] then
+                            total = total + ReagentUnits(other, reagent.itemID)
+                        end
+                    end
+                    local mine = reagent.quantity * (item.quantity or 0)
+                    local share = total > 0 and math.min(1, mine / total) or 1
+                    local quantity = math.ceil((sub.quantity or 0) * share - 1e-9)
+                    if quantity > 0 then
+                        seen[sub] = true
+                        scope[#scope + 1] = { recipeID = sub.recipeID, quantity = quantity,
+                            isDependency = true, crafter = sub.crafter }
+                    end
+                end
+            end
+        end
+        index = index + 1
+    end
+    return scope
+end
+
+--- What one queued craft still needs (Queue:ScopeFor), in GetShoppingList's
+--- shape. Built fresh each call, never kept.
+function Queue:ShoppingListFor(picked)
+    local scope = self:ScopeFor(picked)
+    if not scope then return nil end
+    return self:BuildShoppingList({ entries = scope, recipeID = picked.recipeID })
+end
+
+-- @param scope nil for the whole queue, or { entries, recipeID } from
+--   ShoppingListFor: only those crafts, and only the buys asked for that recipe
+function Queue:BuildShoppingList(scope)
     local required = {}
     local queuedToMake = {}
 
@@ -2532,7 +2601,7 @@ function Queue:BuildShoppingList()
     local selfKey = SelfKey()
     local forOthers = {}
 
-    for _, entry in ipairs(self:Reachable()) do
+    for _, entry in ipairs(scope and scope.entries or self:Reachable()) do
         -- GetAny, as everywhere else the queue is read: an alt's craft queued
         -- from the account-wide view still needs its materials gathered.
         local recipe = ns.Recipes:GetAny(entry.recipeID)
@@ -2562,12 +2631,15 @@ function Queue:BuildShoppingList()
     -- What this character asked to buy rather than make (EnsureBuy).
     local wanted = {}
     for _, line in ipairs(self:GetBuys()) do
-        required[line.itemID] = (required[line.itemID] or 0) + line.count
-        local forItems = wanted[line.itemID] or {}
-        forItems[#forItems + 1] = { forItem = line.forItem, count = line.count,
-            forRecipe = line.forRecipe, forRecipeName = line.forRecipeName,
-            forRoad = line.forRoad, forRoadName = line.forRoadName }
-        wanted[line.itemID] = forItems
+        -- One craft's list keeps only the buys asked for that craft.
+        if not scope or line.forRecipe == scope.recipeID then
+            required[line.itemID] = (required[line.itemID] or 0) + line.count
+            local forItems = wanted[line.itemID] or {}
+            forItems[#forItems + 1] = { forItem = line.forItem, count = line.count,
+                forRecipe = line.forRecipe, forRecipeName = line.forRecipeName,
+                forRoad = line.forRoad, forRoadName = line.forRoadName }
+            wanted[line.itemID] = forItems
+        end
     end
 
     local list = {}
