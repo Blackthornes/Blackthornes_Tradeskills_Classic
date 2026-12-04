@@ -1735,7 +1735,12 @@ local function Jobs()
         for _, toKey in ipairs(keys) do
             for itemID, count in pairs(mail:InFlightItems(toKey)) do
                 local job = count > 0 and Job(toKey)
-                if job then Wait(job, itemID, count, false) end
+                if job then
+                    Wait(job, itemID, count, false)
+                    -- Noted as on its way, so Forget This Mail has a note
+                    -- to drop. Mail already in the mailbox has none.
+                    waiting[job].inFlight = true
+                end
             end
         end
     end
@@ -1760,10 +1765,34 @@ local function Jobs()
         end
     end
 
+    -- Does Clear Their Queue have anything to clear for this character: a
+    -- craft it makes or asked for, or a craft it still owes? A line with
+    -- only a mailbox visit or a cooldown has neither, and the row did
+    -- nothing there (2026-12-04).
+    local function CanClear(key)
+        for _, entry in ipairs(queue:GetAll()) do
+            if type(entry) == "table" and not entry.isDependency
+                and (not queue.InReach or queue:InReach(entry))
+                and (SameCharacter(records, queue:GetCrafter(entry), key)
+                    or SameCharacter(records, entry.owner, key)) then
+                return true
+            end
+        end
+        if mail and mail.GetOwedBy then
+            for characterKey in pairs(records) do
+                if SameCharacter(records, characterKey, key) and next(mail:GetOwedBy(characterKey)) ~= nil then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
     local seen = {}
     for _, job in pairs(byKey) do
         if #job.steps > 0 and not seen[job] then
             seen[job] = true
+            job.canClear = CanClear(job.key)
             list[#list + 1] = job
         end
     end
