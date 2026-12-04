@@ -427,10 +427,16 @@ end
 
 --- Queue shortfalls that this vendor can actually supply, where it is the
 --- cheaper place to buy them. Only this character's part (MyShortfall).
--- @return lines, totalCost, how many were left for the auction house because
---   they are cheaper there
+--
+-- When every material it sells is cheaper at the auction house, those are
+-- the lines (each marked `cheaperAtAuction`), so the button can still buy
+-- them here: the choice is the player's (the owner, 2026-12-04). With
+-- anything this vendor is the place for, only that is offered, and the
+-- rest follow once it is bought.
+-- @return lines, totalCost, how many are cheaper at the auction house
 function Vendor:GetNeeded()
     local lines, total, cheaperElsewhere = {}, 0, 0
+    local held, heldTotal = {}, 0
 
     if not self.isMerchantOpen or not self.merchantItems then
         return lines, 0, 0
@@ -443,9 +449,10 @@ function Vendor:GetNeeded()
         -- Items bought with tokens or honour cannot be paid for in gold.
         local buyable = shortfall > 0 and stock and not stock.extendedCost
 
-        if buyable and CheaperAtAuction(line.itemID, stock, shortfall) then
-            cheaperElsewhere = cheaperElsewhere + 1
-        elseif buyable then
+        local cheaper = buyable and CheaperAtAuction(line.itemID, stock, shortfall)
+        if cheaper then cheaperElsewhere = cheaperElsewhere + 1 end
+
+        if buyable then
             local affordable = shortfall
 
             -- Limited stock: never ask for more than the vendor has.
@@ -460,7 +467,7 @@ function Vendor:GetNeeded()
                     cost = math.ceil(affordable / stock.stack) * stock.bundlePrice
                 end
 
-                lines[#lines + 1] = {
+                local offer = {
                     itemID = line.itemID,
                     index = stock.index,
                     amount = affordable,
@@ -469,13 +476,21 @@ function Vendor:GetNeeded()
                     stack = stock.stack,
                     bundlePrice = stock.bundlePrice,
                     short = limited,
+                    cheaperAtAuction = cheaper or nil,
                 }
 
-                total = total + cost
+                if cheaper then
+                    held[#held + 1] = offer
+                    heldTotal = heldTotal + cost
+                else
+                    lines[#lines + 1] = offer
+                    total = total + cost
+                end
             end
         end
     end
 
+    if #lines == 0 and #held > 0 then return held, heldTotal, cheaperElsewhere end
     return lines, total, cheaperElsewhere
 end
 
