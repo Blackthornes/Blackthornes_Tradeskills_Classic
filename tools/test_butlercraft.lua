@@ -154,6 +154,31 @@ ns.Profit.Analyse = function() error("broken") end
 Butler:Forget()
 check("Profit raises: nil", Butler:CraftFor(WOOL), nil)
 
+-- A craft ignored on the Profit tab is never Butler's pick (a player's
+-- report, 2026-12-04: Butler still said to make an ignored craft). The
+-- next best craft takes its place, and with none left Butler gets nil, so
+-- it sells the item as usual. Ignoring takes hold at once.
+print("\nignored crafts")
+ns.Profit.Analyse = function(_, recipeID)
+  local w = ways[recipeID]
+  if not w then return nil end
+  return { priceable = true, via = w.via, outputItemID = recipes[recipeID].outputItemID,
+    ways = { [w.via] = { revenue = w.revenue, cut = w.cut, deposit = w.deposit, basis = w.basis } } }
+end
+local ignoredCrafts = {}
+ns.Profit.IsIgnored = function(_, recipeID) return ignoredCrafts[recipeID] ~= nil end
+Butler:Forget()
+check("not ignored: bolts", Butler:CraftFor(WOOL).recipeID, 1)
+ignoredCrafts[1] = "Bolt of Woolen Cloth"
+check("bolts ignored: the next best craft", Butler:CraftFor(WOOL).recipeID, 3)
+ignoredCrafts[3] = "Wool Thing"
+check("both ignored: nil, so it sells", Butler:CraftFor(WOOL), nil)
+ignoredCrafts[1], ignoredCrafts[3] = nil, nil
+check("brought back: bolts again", Butler:CraftFor(WOOL).recipeID, 1)
+ns.Profit.IsIgnored = function() error("broken") end
+check("IsIgnored raises: still answers", Butler:CraftFor(WOOL).recipeID, 1)
+ns.Profit.IsIgnored = nil
+
 print("\nwho can make an item (Butler's restock list)")
 ns.db.characters["Player-2"] = { name = "Ana", realm = "R", recipes = { [1] = { name = "Bolt of Woolen Cloth",
   outputItemID = BOLT, quantityMin = 1 }, [3] = { name = "Wool Thing", outputItemID = OTHER, quantityMin = 2 } } }

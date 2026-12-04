@@ -97,6 +97,11 @@ local Profit = ns.Profit
 
 local refreshed = 0
 ns.UI = { RefreshActiveTab = function() refreshed = refreshed + 1 end }
+-- Butler judges its Craft rows again when a craft is ignored or brought
+-- back (a player's report, 2026-12-04: Butler kept an ignored craft).
+local butlerTold = 0
+local savedButler = rawget(_G, "BlackthornesButler")
+BlackthornesButler = { Verdicts = { Changed = function() butlerTold = butlerTold + 1 end } }
 ns.db = { postLimits = { [500] = 3 } }
 
 local checks = 0
@@ -120,6 +125,7 @@ check("the craft is on the list", ids(Profit:GetRanked({}))[200] == true)
 Profit:SetIgnored(200, true, "Wool Bandage")
 check("it reads as ignored", Profit:IsIgnored(200))
 check("the tab was redrawn", refreshed == 1)
+check("Butler was told", butlerTold == 1)
 local ranked = ids(Profit:GetRanked({}))
 check("it is gone from the list", not ranked[200])
 check("and nothing else went with it", ranked[300] and ranked[500] and ranked[600])
@@ -142,6 +148,12 @@ print("\nbringing it back")
 
 Profit:SetIgnored(200, false)
 check("Restore takes it off the ignored list", not Profit:IsIgnored(200))
+check("Butler was told again", butlerTold == 4)
+BlackthornesButler = { Verdicts = { Changed = function() error("broken") end } }
+Profit:SetIgnored(200, true)
+Profit:SetIgnored(200, false)
+check("a broken Butler never stops it", not Profit:IsIgnored(200))
+BlackthornesButler = savedButler
 check("and it is back on the Profit list", ids(Profit:GetRanked({}))[200] == true)
 check("the other ignored crafts stay ignored", Profit:IsIgnored(500) and Profit:IsIgnored(999))
 check("the rest of the saved data is untouched", ns.db.postLimits[500] == 3)

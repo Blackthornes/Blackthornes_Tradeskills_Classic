@@ -1595,6 +1595,12 @@ function Profit:SetIgnored(recipeID, ignored, name)
     if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
     -- The pane beside the profession window leaves ignored crafts out too.
     if ns.CraftPanel and ns.CraftPanel.RequestRefresh then ns.CraftPanel:RequestRefresh() end
+    -- Butler's Craft rows leave ignored crafts out too, so it judges again.
+    local butler = rawget(_G, "BlackthornesButler")
+    local verdicts = type(butler) == "table" and rawget(butler, "Verdicts")
+    if type(verdicts) == "table" and type(verdicts.Changed) == "function" then
+        pcall(verdicts.Changed, verdicts)
+    end
 end
 
 --- The ignored crafts, A to Z: { { recipeID, name }, ... }.

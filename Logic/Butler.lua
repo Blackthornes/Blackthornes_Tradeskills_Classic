@@ -937,7 +937,20 @@ local function Weigh(itemID, recipeID, carried)
     }
 end
 
+--- True when the player ignored this craft on the Profit tab. Asked on
+--- every call, not kept, so ignoring or bringing one back takes hold at
+--- once (a player's report, 2026-12-04: Butler still said to make an
+--- ignored craft).
+local function Ignored(recipeID)
+    local profit = ns.Profit
+    if not (profit and type(profit.IsIgnored) == "function") then return false end
+    local ok, ignored = pcall(profit.IsIgnored, profit, recipeID)
+    return ok and ignored == true
+end
+
 --- The craft that makes one of this item worth the most, or nil.
+--- Crafts ignored on the Profit tab are left out: the next best one
+--- answers, or nil when none is left, so Butler sells the item instead.
 -- Only while Butler's setting is on: Butler asks nothing otherwise.
 function Butler:CraftFor(item, carried, skip)
     local itemID = tonumber(item)
@@ -958,15 +971,15 @@ function Butler:CraftFor(item, carried, skip)
         local best
         if type(skip) ~= "table" then skip = nil end
         for _, recipeID in ipairs(list) do
-          if not (skip and skip[recipeID] ~= nil) then
-            local key = recipeID .. ":" .. itemID .. ":" .. have
-            local weighed = kept.crafts[key]
-            if weighed == nil then
-                weighed = Weigh(itemID, recipeID, have) or false
-                kept.crafts[key] = weighed
+            if not (skip and skip[recipeID] ~= nil) and not Ignored(recipeID) then
+                local key = recipeID .. ":" .. itemID .. ":" .. have
+                local weighed = kept.crafts[key]
+                if weighed == nil then
+                    weighed = Weigh(itemID, recipeID, have) or false
+                    kept.crafts[key] = weighed
+                end
+                if weighed and (not best or weighed.perItem > best.perItem) then best = weighed end
             end
-            if weighed and (not best or weighed.perItem > best.perItem) then best = weighed end
-          end
         end
         if not best then return nil end
         local needs = {}
