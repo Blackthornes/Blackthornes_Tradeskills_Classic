@@ -228,6 +228,31 @@ function Queue:HeldBy(characterKey, itemID)
     return held
 end
 
+-- Items whose sub-craft the player took off with Buy instead, this session.
+local boughtInstead = {}
+
+--- Does this character hold every material to make `units` of an item?
+--
+-- A player queued a Rough Copper Vest with 68 Copper Ore in the bags and
+-- Smelt Copper known (2026-12-05). The ore's lowest listing had passed the
+-- bar's, so the queue bought the bars and left the ore in the bags. Making
+-- it from what you already carry now stays in the plan, and the row says
+-- buying is cheaper, with Buy instead to take it off. Not after Buy instead
+-- or Buy on the Level Up tab.
+function Queue:MakesFromHeld(itemID, recipe, characterKey, units)
+    if boughtInstead[itemID] then return false end
+    if ns.Cost.ItemChoice and ns.Cost:ItemChoice(itemID) == "buy" then return false end
+    local reagents = type(recipe) == "table" and recipe.reagents
+    if type(reagents) ~= "table" or #reagents == 0 or (units or 0) <= 0 then return false end
+    local crafts = math.ceil(units / math.max(1, recipe.quantityMin or 1))
+    for _, reagent in ipairs(reagents) do
+        if self:HeldBy(characterKey, reagent.itemID) < (reagent.quantity or 1) * crafts then
+            return false
+        end
+    end
+    return true
+end
+
 --- How much of what HeldBy counts is mail: in the character's mailbox, or
 --- sent to it and not yet seen arrive. Counted the same way HeldBy counts
 --- it, so HeldBy less this is what its bags and bank hold. Butler's jobs
@@ -323,7 +348,7 @@ function Queue:PickMaker(itemID, need, makers, keep)
     -- Set to Make on the Level Up tab: made whatever buying costs.
     if ns.Cost.ItemChoice and ns.Cost:ItemChoice(itemID) == "make" then buyUnit = nil end
 
-    local best, kept
+    local best, kept, held
     for _, candidate in ipairs(candidates) do
         local reachable = true
         for crafter in pairs(need.crafters) do
@@ -355,11 +380,19 @@ function Queue:PickMaker(itemID, need, makers, keep)
                 and candidate.recipeID == keep.recipeID then
                 kept = { characterKey = candidate.characterKey, recipeID = candidate.recipeID,
                     recipe = candidate.recipe, buyCheaper = true }
+            elseif (not held or (need.crafters[candidate.characterKey] and not held.forThem))
+                and self:MakesFromHeld(itemID, candidate.recipe, candidate.characterKey, need.units) then
+                -- Its materials are in hand (MakesFromHeld): one who needs
+                -- the item first, so nothing has to be mailed.
+                held = { characterKey = candidate.characterKey, recipeID = candidate.recipeID,
+                    recipe = candidate.recipe, buyCheaper = true,
+                    forThem = need.crafters[candidate.characterKey] and true or nil }
             end
         end
     end
 
-    return best or kept
+    if held then held.forThem = nil end
+    return best or kept or held
 end
 
 --- How many of a material are still short once what is held is used.
@@ -824,12 +857,17 @@ function Queue:RebuildDependencies()
                 for _, reagent in ipairs((cost and cost.reagents) or {}) do
                     -- `crafted` means the cost engine found making it
                     -- cheaper. One already being made stays (see above).
-                    if (reagent.crafted or planned[reagent.itemID])
+                    local units = reagent.quantity * entry.quantity
+                    local fromHeld = not (reagent.crafted or planned[reagent.itemID])
+                        and self:MakesFromHeld(reagent.itemID,
+                            ns.Recipes:GetAny(ns.Cost:FindRecipeForItem(reagent.itemID) or 0),
+                            selfKey, units)
+                    if (reagent.crafted or planned[reagent.itemID] or fromHeld)
                         and not kept[reagent.itemID] then
                         local need = needs[reagent.itemID]
                             or { units = 0, parents = {} }
 
-                        need.units = need.units + (reagent.quantity * entry.quantity)
+                        need.units = need.units + units
                         need.parents[entry.recipeID] = true
                         need.cheaper = need.cheaper or reagent.crafted
 
@@ -983,6 +1021,8 @@ function Queue:BuyInstead(entry)
     for index = #queue, 1, -1 do
         if sameItem(queue[index]) then table.remove(queue, index) end
     end
+    -- Not made again from materials in hand (MakesFromHeld).
+    if output then boughtInstead[output] = true end
 
     self:RebuildDependencies()
     self:Notify()
