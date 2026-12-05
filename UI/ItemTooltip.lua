@@ -472,6 +472,14 @@ function ItemTooltip:AddWorthMoreLine(lines, itemID, value)
     if not (ns.Config and ns.Config:Get("tooltipWorthMore") == true) then return end
     local keeps = ns.SisterKeeps
     if not (keeps and keeps.BetterCraft) then return end
+    -- Weighed against what it would list for, as the Sell list and the
+    -- Profit tab price it, not the market average (a player's report,
+    -- 2026-12-05: a herb listing near 60s said a 46s craft was worth more).
+    local posting = ns.Posting
+    if posting and posting.GetPostPrice then
+        local fine, listed = pcall(posting.GetPostPrice, posting, itemID, false)
+        if fine and type(listed) == "number" and listed > 0 then value = listed end
+    end
     local ok, name, copper = pcall(keeps.BetterCraft, keeps, itemID, ItemTooltip.WORTH_MORE_CARRIED, value)
     if not ok or type(name) ~= "string" or type(copper) ~= "number" then return end
     if not ItemTooltip.Shows("worthmore") then

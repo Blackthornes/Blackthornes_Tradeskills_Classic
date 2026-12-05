@@ -141,6 +141,39 @@ check("Sell list: weighed for what it lists", asked[#asked].carried, 9)
 check("Sell list: nothing when selling pays more", SisterKeeps:CraftReason(PEACEBLOOM, 9, 50), nil)
 SisterKeeps.CraftFirst = craftFirstOn
 
+--------------------------------------------------------------------------------
+-- Weighed against what the herb would list for, not its market average
+--------------------------------------------------------------------------------
+
+-- A player's report (Discord, 2026-12-05): Stranglekelp said "Worth more as
+-- Viridian Dye, 46s 44c each" while it would list for about 60s. The
+-- tooltip weighed the dye against the herb's market average (46s), not the
+-- price the Sell list and the Profit tab list it at.
+local STRANGLEKELP, VIRIDIAN = 3820, 249431
+VALUE[STRANGLEKELP] = 4600
+local butlerCraftFor = function(_, itemID, carried)
+    asked[#asked + 1] = { itemID = itemID, carried = carried }
+    if itemID == STRANGLEKELP then
+        return { recipeID = 1249632, name = "Viridian Dye", itemID = VIRIDIAN, perItem = 4644 }
+    end
+    if itemID == PLAGUEBLOOM then
+        return { recipeID = 17571, name = "Elixir of the Mongoose", itemID = MONGOOSE, perItem = 2254 }
+    end
+end
+ns.Butler.CraftFor = butlerCraftFor
+local postPrices = { [STRANGLEKELP] = 6000 }
+ns.Posting = { GetPostPrice = function(_, itemID) return postPrices[itemID] end }
+check("lists for more than the dye pays: nothing", #Lines(STRANGLEKELP), 0)
+postPrices[STRANGLEKELP] = 4800
+line = Find(Lines(STRANGLEKELP))
+check("lists for less: shown", line and line[2], "Viridian Dye, <4644> each")
+postPrices[STRANGLEKELP] = nil
+line = Find(Lines(STRANGLEKELP))
+check("no listing price: the market value stands in", line and line[2], "Viridian Dye, <4644> each")
+ns.Posting.GetPostPrice = function() error("boom") end
+check("a raising Sell list: the market value stands in", Find(Lines(PLAGUEBLOOM)) ~= nil, true)
+ns.Posting = nil
+
 -- A Butler that raises changes nothing.
 ns.Butler.CraftFor = function() error("boom") end
 check("a raising Butler: nothing", #Lines(PLAGUEBLOOM), 0)
