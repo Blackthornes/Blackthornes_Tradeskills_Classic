@@ -267,6 +267,12 @@ local function CreateRow(row)
     })
     row.quantity:SetPoint("RIGHT", row.post, "LEFT", -6, 0)
 
+    -- The deposit this listing pays, left of the amount box (a player
+    -- asked, 2026-12-05). Known before a price check, from the item.
+    row.deposit = Theme.CreateLabel(row, "small", "text")
+    row.deposit:SetPoint("RIGHT", row.quantity, "LEFT", -8, 0)
+    pcall(row.deposit.SetWordWrap, row.deposit, false)
+
     -- Queue From Sell List: in the amount box's place on a row Craft First
     -- keeps back. Hidden on every other row.
     row.queue = Widgets.CreateButton(row, QUEUE_WORD, function()
@@ -294,6 +300,7 @@ local function CreateRow(row)
            tooltip = L["Hides this from Ready to sell. Restore it in Settings."] })
     row.ignore:SetPoint("RIGHT", -6, 0)
 end
+PostPanel._CreateRow = CreateRow
 
 --- What one of this item is worth disenchanted, for an enchanter.
 --
@@ -393,12 +400,37 @@ end
 
 PostPanel._ListTag = ListTag
 
+--- "Deposit: 21c": the label muted, the coins in their colours.
+--- nil when the deposit is not known.
+function PostPanel.DepositPair(copper, label)
+    if type(copper) ~= "number" then return nil end
+    return ("|c%s%s|r %s"):format(ns.COLORS.muted or ns.COLORS.accent,
+        label or L["Deposit:"], Util.FormatMoney(copper, { short = true }))
+end
+
 function UpdateRow(row, line)
     -- Queue From Sell List: the Queue button stands in the amount box's
     -- place, and the text gives way by what it needs past the box.
     local craft = PostPanel:CraftToQueue(line)
     local inset = craft and QUEUE_INSET or TEXT_INSET
     local queue = rawget(row, "queue")
+    local depositLabel = rawget(row, "deposit")
+    if depositLabel then
+        local pair = PostPanel.DepositPair(line.deposit)
+        local box = (craft and queue) or row.quantity
+        if rawget(row, "depositBox") ~= box then
+            row.depositBox = box
+            depositLabel:ClearAllPoints()
+            depositLabel:SetPoint("RIGHT", box, "LEFT", -8, 0)
+        end
+        depositLabel:SetText(pair or "")
+        depositLabel:SetShown(pair ~= nil)
+        -- The name and price line give way by the deposit's width.
+        local width = pair and Theme.TextWidth and Theme.TextWidth(depositLabel)
+        if type(width) == "number" and width > 0 then
+            inset = inset + math.ceil(width) + 8
+        end
+    end
     if queue then
         if craft then
             local queued = PostPanel.IsQueued(craft)
@@ -2625,6 +2657,29 @@ function PostPanel:Refresh()
             or losses > 0 and ("  ·  |c%s%s|r"):format(ns.COLORS.loss, L.Format("%d at a loss", losses)) or "")
         .. (keptBack > 0 and ("  ·  " .. L.Format("%d kept for your other addons", keptBack)) or "")
         .. (notNow > 0 and ("  ·  " .. L.Format("%d not for now", notNow)) or ""))
+
+    self:ShowDepositTotal(lines)
+end
+
+--- What listing every row that is ready to sell costs up front, or nil
+--- when no deposit is known. Rows kept or not for now are left out, as in
+--- the sale total.
+function PostPanel.DepositTotal(lines)
+    local sum, any = 0, false
+    for _, line in ipairs(lines or {}) do
+        if not line.noted and not line.held and type(line.deposit) == "number" then
+            sum, any = sum + line.deposit, true
+        end
+    end
+    return any and sum or nil
+end
+
+--- "Deposit Total:" in the foot, beside the length that sets it (a player
+--- asked, 2026-12-05).
+function PostPanel:ShowDepositTotal(lines)
+    if not self.footNote then return end
+    local total = PostPanel.DepositTotal(lines)
+    self.footNote:SetText(total and PostPanel.DepositPair(total, L["Deposit Total:"]) or "")
 end
 
 --- The Favors switch shows only while a favor goal is set.
