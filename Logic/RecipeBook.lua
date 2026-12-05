@@ -339,8 +339,12 @@ function RecipeBook:MadeIndex()
             if out then
                 made[out] = true
                 if record.skillLineID then
+                    -- Under the Classic line: a recipe an enchanter's own
+                    -- window showed carries 2940, not 333 (a player's
+                    -- report, 2026-12-05: Dreambough Wand back on the
+                    -- Disenchanting tab).
                     madeBy[out] = madeBy[out] or {}
-                    madeBy[out][record.skillLineID] = true
+                    madeBy[out][RecipeBook.ClassicLine(record.skillLineID)] = true
                 end
             end
         end
@@ -349,13 +353,13 @@ function RecipeBook:MadeIndex()
     return self.made, self.madeBy
 end
 
---- Is this item made by this profession (its skill line, 333 for
+--- Is this item made by this profession (its skill line, 333 or 2940 for
 --- Enchanting)? Any recipe in the book or seen in a window.
 function RecipeBook:IsMadeBy(itemID, skillLineID)
     itemID = tonumber(itemID)
     if not itemID then return false end
     local _, madeBy = self:MadeIndex()
-    return madeBy[itemID] ~= nil and madeBy[itemID][skillLineID] == true
+    return madeBy[itemID] ~= nil and madeBy[itemID][RecipeBook.ClassicLine(skillLineID)] == true
 end
 
 --- One recipe by ID, or nil.

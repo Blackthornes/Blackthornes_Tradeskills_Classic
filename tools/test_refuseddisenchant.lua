@@ -7,6 +7,10 @@
 --   2. When the game answers a click with its own "cannot be disenchanted"
 --      words, that item is remembered and never offered again.
 --   3. Other errors, or one long after the click, teach nothing.
+--   4. Once an enchanter opens the Enchanting window, the wand's recipe
+--      carries Forever's second skill line (2940, not 333). It still
+--      cannot be disenchanted (a player's report, 2026-12-05: 18s profit
+--      on the Disenchanting tab).
 
 local GLOBALS = { "C_Item", "C_Container", "GetTime", "CreateFrame", "SpellIsTargeting",
   "SPELL_FAILED_CANT_BE_DISENCHANTED", "ERR_CANT_BE_DISENCHANTED", "time" }
@@ -96,6 +100,19 @@ clock = clock + 60
 Log:OnUIError("UI_ERROR_MESSAGE", 0, "Item cannot be disenchanted")
 check("a refusal long after the click teaches nothing", not ns.db.refusedDisenchant[MOB_WAND_2])
 check("that item still can", Disenchant:IsDisenchantable(MOB_WAND_2) == true)
+
+-- 4. Seen in an enchanter's own window, under the second skill line.
+ns.db.seenRecipes = {
+  [1248509] = { name = "Dreambough Wand", outputItemID = DREAMBOUGH, skillLineID = 2940,
+    profession = "Enchanting", quantityMin = 1, quantityMax = 1,
+    reagents = { { itemID = 11174, quantity = 2 } } },
+}
+ns.RecipeBook:Invalidate()
+check("the window's recipe is merged in", ns.RecipeBook:GetAll()[1248509].skillLineID == 2940)
+check("Enchanting still makes the wand", ns.RecipeBook:IsMadeBy(DREAMBOUGH, 333))
+check("so it still cannot be disenchanted", Disenchant:IsDisenchantable(DREAMBOUGH) == false)
+check("and has no disenchant worth", Disenchant:GetValue(DREAMBOUGH) == nil)
+check("asking by the second line works too", ns.RecipeBook:IsMadeBy(DREAMBOUGH, 2940))
 
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end
 print(("\n%d check(s) passed\n"):format(checks))
