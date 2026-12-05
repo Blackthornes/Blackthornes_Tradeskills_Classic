@@ -104,6 +104,8 @@ function Queue:CanMail(fromKey, toKey)
 
     local fromRealm, toRealm = RealmKey(from.realm), RealmKey(to.realm)
     if fromRealm and toRealm and fromRealm ~= toRealm then return false end
+    local chars = ns.Characters
+    if chars and chars.ApartByServer and chars.ApartByServer(fromKey, from, toKey, to) then return false end
     if from.faction and to.faction and from.faction ~= to.faction then return false end
     return true
 end

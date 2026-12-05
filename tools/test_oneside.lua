@@ -85,6 +85,29 @@ check("\"Realm 7\" and \"Realm 3\" are one realm", (function()
     return ok
 end)(), true)
 
+-- A realm saved as "?" (the client gave no realm name) on another server
+-- of this account is another realm: RP-PvP characters were offered as
+-- crafters and mail targets (Discord, 2026-12-05).
+check("a \"?\" realm on another server can't", (function()
+    ns.db.characters[OTHER_REALM].realm = "?"
+    local ok = C:CanMail(ME, OTHER_REALM)
+    ns.db.characters[OTHER_REALM].realm = "Elsewhere"
+    return ok
+end)(), false)
+check("a \"?\" realm on this server can", (function()
+    ns.db.characters[HORDE_ALT].realm = "?"
+    local ok = C:CanMail(ME, HORDE_ALT)
+    ns.db.characters[HORDE_ALT].realm = "Forever PvE"
+    return ok
+end)(), true)
+check("a linked account's \"?\" character still can", (function()
+    ns.db.characters[OTHER_REALM].realm = "?"
+    ns.db.characters[OTHER_REALM].linkedFrom = "Far"
+    local ok = C:CanMail(ME, OTHER_REALM)
+    ns.db.characters[OTHER_REALM].realm, ns.db.characters[OTHER_REALM].linkedFrom = "Elsewhere", nil
+    return ok
+end)(), true)
+
 print("\nthe craft pane's \"on <name>\"")
 local name, count = CraftPanel:AltHolder(CLOTH)
 check("names the Horde alt, not the Alliance one", name, "Zug")

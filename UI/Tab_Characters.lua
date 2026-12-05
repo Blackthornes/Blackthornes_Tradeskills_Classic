@@ -170,7 +170,7 @@ end
 --- The realm of the character playing: its own record's, else the game's.
 local function HereRealm(characters)
     for _, entry in ipairs(characters) do
-        if entry.isCurrent and type(entry.realm) == "string" and entry.realm ~= "" then return entry.realm end
+        if entry.isCurrent and RealmKey(entry.realm) then return entry.realm end
     end
     local ok, realm = pcall(function()
         local name = GetRealmName()

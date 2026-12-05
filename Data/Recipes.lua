@@ -450,6 +450,20 @@ function Recipes:StampIdentity(record)
     local faction = PlainString(UnitFactionGroup, "player")
     if faction then record.faction = faction end
 
+    -- The realm as the client names it now. A record made or put right
+    -- while the client gave no realm name (Forever 1.60.1) says "?" or a
+    -- guess, and kept it for good: RP-PvP characters showed "?" (Discord,
+    -- 2026-12-05). The client's own name wins; a guess is kept beside it
+    -- as `realmGuessed`, as Config:MendGuessedRealms does.
+    local realm = type(GetRealmName) == "function" and PlainString(GetRealmName) or nil
+    if realm and record.realm ~= realm then
+        local old = record.realm
+        if type(old) == "string" and old ~= "" and old ~= "?" and old ~= "UnknownRealm" then
+            record.realmGuessed = record.realmGuessed or old
+        end
+        record.realm = realm
+    end
+
     local classOk, className = pcall(UnitClass, "player")
     if classOk and type(className) == "string" then record.class = className end
 

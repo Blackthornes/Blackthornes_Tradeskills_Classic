@@ -113,6 +113,26 @@ local function RealmKey(name)
     return key
 end
 
+--- The server part of a character's key ("Player-<server>-<id>"), or nil.
+local function ServerOf(key)
+    return type(key) == "string" and key:match("^Player%-([^%-]+)%-") or nil
+end
+
+--- Are two of this account's own characters on different realms, told by
+--- the server in their keys when a realm name is missing ("?")? One
+--- account's characters on one realm share a server; a character from a
+--- linked account sits on another server of the same realm, so it never
+--- counts. A "?" realm was saved while the client gave no realm name,
+--- and RP-PvP characters were offered as crafters and mail targets for
+--- another realm (Discord, 2026-12-05).
+function Characters.ApartByServer(fromKey, from, toKey, to)
+    if type(from) ~= "table" or type(to) ~= "table" then return false end
+    if RealmKey(from.realm) and RealmKey(to.realm) then return false end
+    if from.linkedFrom or to.linkedFrom then return false end
+    local a, b = ServerOf(fromKey), ServerOf(toKey)
+    return a ~= nil and b ~= nil and a ~= b
+end
+
 --- Can one character mail the other? The same realm, and the same side,
 --- where both are known. Items never cross from Alliance to Horde, so an
 --- Alliance alt's cloth is no help to a Horde crafter (a player's report,
@@ -126,6 +146,7 @@ function Characters:CanMail(fromKey, toKey)
     if type(from) ~= "table" or type(to) ~= "table" then return false end
     local fromRealm, toRealm = RealmKey(from.realm), RealmKey(to.realm)
     if fromRealm and toRealm and fromRealm ~= toRealm then return false end
+    if Characters.ApartByServer(fromKey, from, toKey, to) then return false end
     if SameText(from.faction, to.faction) == false then return false end
     return true
 end
