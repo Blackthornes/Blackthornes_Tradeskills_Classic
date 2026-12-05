@@ -962,6 +962,39 @@ function QueueMail.PutMoney(copper)
     return true
 end
 
+--- Is the game's controller mode on? Read inside a pcall.
+function QueueMail.GamepadUIOn()
+    local util = rawget(_G, "InputUtil")
+    if type(util) ~= "table" or type(util.IsGamepadUIEnabled) ~= "function" then return false end
+    local ok, on = pcall(util.IsGamepadUIEnabled)
+    return ok and on and true or false
+end
+
+--- Make sure the Send Mail tab is the one showing.
+--
+-- With a controller, the tab's own click handler also hands the controller's
+-- window focus to the mail. Run from our code, that left the game's
+-- controller bar unable to call SetPreferredGamepadInteractTarget once the
+-- mailbox closed: jump and interact stopped until a /reload (a player's
+-- report, 2026-12-05). So the tab is never clicked for the player when it
+-- is already showing, and never at all with a controller: then the player
+-- opens the Send Mail tab and tries again.
+-- @return true, or false and why
+function QueueMail.OpenSendTab()
+    local send = _G.SendMailFrame
+    if send and send.IsShown then
+        local ok, shown = pcall(send.IsShown, send)
+        if ok and shown then return true end
+    end
+    if QueueMail.GamepadUIOn() then return false, L["open the Send Mail tab first"] end
+    if _G.MailFrameTab2 and _G.MailFrameTab_OnClick then
+        Call(_G.MailFrameTab_OnClick, _G.MailFrameTab2, 2)
+    elseif _G.MailFrameTab2 and _G.MailFrameTab2.Click then
+        Call(_G.MailFrameTab2.Click, _G.MailFrameTab2)
+    end
+    return true
+end
+
 --- Open the Send Mail page and fill it in for one delivery.
 --
 -- `delivery.money`, copper, goes in the gold boxes first (Butler's gold
@@ -986,12 +1019,8 @@ function QueueMail:Fill(delivery, onDone)
     local nameBox = _G.SendMailNameEditBox
     if not nameBox then return false, L["the mailbox is not open"] end
 
-    -- The Send Mail tab. Its own click handler where the client has it.
-    if _G.MailFrameTab2 and _G.MailFrameTab_OnClick then
-        Call(_G.MailFrameTab_OnClick, _G.MailFrameTab2, 2)
-    elseif _G.MailFrameTab2 and _G.MailFrameTab2.Click then
-        Call(_G.MailFrameTab2.Click, _G.MailFrameTab2)
-    end
+    local onSendTab, whyNot = QueueMail.OpenSendTab()
+    if not onSendTab then return false, whyNot end
 
     local name = delivery.recipient
         or (delivery.to and QueueMail.MailName(CharacterRecord(delivery.to)))

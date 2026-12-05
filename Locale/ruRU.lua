@@ -1762,6 +1762,7 @@ L["the mail has no gold box"] = "в письме нет поля для золо
 L["still filling the last mail"] = "ещё заполняю прошлое письмо"
 L["not in combat"] = "не в бою"
 L["the mailbox is not open"] = "почтовый ящик не открыт"
+L["open the Send Mail tab first"] = "сначала открой вкладку «Отправить письмо»"
 L["still busy with the last one"] = "ещё занят прошлым"
 L["this version of the game does not let addons take mail"] = "эта версия игры не даёт аддонам забирать почту"
 L["nothing to take that fits"] = "нечего забрать из подходящего"
