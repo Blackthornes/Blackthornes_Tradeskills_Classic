@@ -33,7 +33,9 @@ local COPPER_ICON = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t"
 --                { icons = true } shows the game's coin icons for g, s and c,
 --                { parts = 1 or 2 } at most that many coins, counted from the
 --                largest, rounded to the last one shown ("12g 35s" for
---                12g 34s 56c): for a narrow cell, see Theme.SetMoneyText
+--                12g 34s 56c): for a narrow cell, see Theme.SetMoneyText,
+--                { tint = "ffRRGGBB" } colours the numbers and the minus sign,
+--                leaving the coin letters their own colours (Util.ProfitMoney)
 function Util.FormatMoney(copper, opts)
     if copper == nil then
         return "|c" .. ns.COLORS.muted .. "--|r"
@@ -66,9 +68,15 @@ function Util.FormatMoney(copper, opts)
         g, s, c = "g", "s", "c"
     end
 
+    local tint = not opts.noColor and opts.tint or nil
+    local function N(number)
+        if tint then return "|c" .. tint .. number .. "|r" end
+        return number
+    end
+
     local parts = {}
     if gold > 0 then
-        parts[#parts + 1] = Util.Comma(gold) .. g
+        parts[#parts + 1] = N(Util.Comma(gold)) .. g
     end
 
     -- Past a few hundred gold the copper column is noise, not precision.
@@ -84,21 +92,33 @@ function Util.FormatMoney(copper, opts)
     -- ("1g 05s 00c", "8s 00c", "45c"): one shape for every amount, so a
     -- right-aligned column lines its coins up (a player's request, 2026-10-07).
     if showSilver and (silver > 0 or gold > 0) then
-        parts[#parts + 1] = (gold > 0 and ("%02d"):format(silver) or tostring(silver)) .. s
+        parts[#parts + 1] = N(gold > 0 and ("%02d"):format(silver) or tostring(silver)) .. s
     end
     if showCopper then
         if #parts > 0 then
-            parts[#parts + 1] = ("%02d"):format(copperPart) .. c
+            parts[#parts + 1] = N(("%02d"):format(copperPart)) .. c
         else
-            parts[#parts + 1] = copperPart .. c
+            parts[#parts + 1] = N(tostring(copperPart)) .. c
         end
     end
 
     local text = table.concat(parts, " ")
     if negative then
-        text = "-" .. text
+        text = N("-") .. text
     end
     return text
+end
+
+--- A profit with its numbers green above zero and red below; zero as it is.
+-- The coin letters keep their own colours. Takes FormatMoney's options.
+function Util.ProfitMoney(copper, opts)
+    if type(copper) ~= "number" then return Util.FormatMoney(copper, opts) end
+    local options = {}
+    for key, value in pairs(opts or {}) do options[key] = value end
+    if math.floor(math.abs(copper) + 0.5) > 0 then
+        options.tint = ns.COLORS and ns.COLORS[copper > 0 and "profit" or "loss"] or nil
+    end
+    return Util.FormatMoney(copper, options)
 end
 
 --- Split copper into the three fields Blizzard's auction price box wants.
