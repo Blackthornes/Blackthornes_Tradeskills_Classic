@@ -24,11 +24,11 @@ time = time or os.time
 
 -- The client's profession list: both of Forever's IDs for each profession.
 -- maxSkillLevel 0 is unlearned, or not loaded yet.
-local levels = { [197] = 0, [2942] = 0, [186] = 0, [2950] = 0 }
+local levels = { [197] = 0, [2948] = 0, [186] = 0, [2946] = 0 }
 C_TradeSkillUI = {
-    GetAllProfessionTradeSkillLines = function() return { 2942, 197, 2950, 186 } end,
+    GetAllProfessionTradeSkillLines = function() return { 2948, 197, 2946, 186 } end,
     GetProfessionInfoBySkillLineID = function(id)
-        local names = { [197] = "Tailoring", [2942] = "Tailoring", [186] = "Mining", [2950] = "Mining" }
+        local names = { [197] = "Tailoring", [2948] = "Tailoring", [186] = "Mining", [2946] = "Mining" }
         return { professionName = names[id], skillLevel = levels[id], maxSkillLevel = levels[id] }
     end,
 }
@@ -51,14 +51,14 @@ assert(loadfile(lfs_cwd .. "/Logic/Cost.lua"))("Blackthornes_TS", ns)
 
 local SELF, ALT = "Player-1-A", "Player-1-B"
 local robe = { recipeID = 10, name = "Robe", outputItemID = 100, skillLineID = 197 }
-local bar = { recipeID = 20, name = "Bar", outputItemID = 200, skillLineID = 2950 }
+local bar = { recipeID = 20, name = "Bar", outputItemID = 200, skillLineID = 2946 }
 local mystery = { recipeID = 30, name = "Mystery", outputItemID = 300 }
 local odd = { recipeID = 40, name = "Odd", outputItemID = 400, skillLineID = 9999 }
 
 ns.db = { characters = {
     [SELF] = { name = "Bob", recipes = { [10] = robe, [20] = bar, [30] = mystery, [40] = odd },
-               professions = { { name = "Tailoring", skillLineID = 2942, learned = true } } },
-    [ALT] = { name = "Mirel", recipes = { [10] = { recipeID = 10, name = "Robe", skillLineID = 2942 } } },
+               professions = { { name = "Tailoring", skillLineID = 2948, learned = true } } },
+    [ALT] = { name = "Mirel", recipes = { [10] = { recipeID = 10, name = "Robe", skillLineID = 2948 } } },
 } }
 ns.Config.characterKey = SELF
 
@@ -73,7 +73,7 @@ Recipes:RefreshProfessions()
 check("everything reading unlearned hides nothing", not Recipes:IsDropped(robe))
 
 print("\nTailoring dropped, Mining kept")
-levels[186], levels[2950] = 150, 150
+levels[186], levels[2946] = 150, 150
 Recipes:RefreshProfessions()
 check("the dropped profession's craft is hidden", Recipes:IsDropped(robe))
 check("the kept profession's craft is not", not Recipes:IsDropped(bar))
@@ -92,12 +92,12 @@ check("all characters lists the robe under the alt only",
 check("without the flag the list is as before", #Recipes:GetAccountWide()[10].knownBy == 2)
 
 print("\na later read at login, before skill levels arrive")
-levels[186], levels[2950] = 0, 0
+levels[186], levels[2946] = 0, 0
 Recipes:RefreshProfessions()
 check("an all-unlearned read does not undo the last good one", Recipes:IsDropped(robe))
 
 print("\nTailoring learned again")
-levels[197], levels[2942], levels[186], levels[2950] = 1, 1, 150, 150
+levels[197], levels[2948], levels[186], levels[2946] = 1, 1, 150, 150
 Recipes:RefreshProfessions()
 check("its crafts come back", not Recipes:IsDropped(robe))
 _, owner = Recipes:GetAny(10)
@@ -110,7 +110,7 @@ local savedTimer = C_Timer
 C_Timer = { NewTicker = function() return { Cancel = function() end } end }
 Recipes:OnEnable()
 check("the skill lines changing is listened for", handlers.SKILL_LINES_CHANGED ~= nil)
-levels[197], levels[2942] = 0, 0
+levels[197], levels[2948] = 0, 0
 handlers.SKILL_LINES_CHANGED()
 check("and a drop hides the crafts", Recipes:IsDropped(robe))
 check("and takes them out of the sub-crafts", ns.Cost:FindRecipeForItem(100) == nil)
@@ -122,11 +122,11 @@ C_Timer = savedTimer
 print("\nonly one of Tailoring's two IDs carries the levels")
 -- A player found Tailoring missing from the profession menus while
 -- Enchanting showed: its crafts sat under the ID reading level 0.
-levels[197], levels[2942], levels[186], levels[2950] = 0, 150, 150, 150
+levels[197], levels[2948], levels[186], levels[2946] = 0, 150, 150, 150
 Recipes:RefreshProfessions()
 check("a craft under the levelless ID is not hidden", not Recipes:IsDropped(robe))
 check("both IDs are saved as learned",
-    ns.db.characters[SELF].professionLines[197] == true and ns.db.characters[SELF].professionLines[2942] == true)
+    ns.db.characters[SELF].professionLines[197] == true and ns.db.characters[SELF].professionLines[2948] == true)
 
 print("\na record saved before the two IDs were joined")
 ns.db.characters[SELF].professionLines = { [197] = false, [2948] = true, [186] = true }
@@ -137,7 +137,7 @@ check("both unlearned still hides them", Recipes:IsDropped(robe))
 print("\nevery profession dropped")
 -- A player's priest once had Enchanting and dropped it; the saved list
 -- kept it, so Butler still named her the enchanter to mail gear to.
-levels[197], levels[2942], levels[186], levels[2950] = 150, 150, 150, 150
+levels[197], levels[2948], levels[186], levels[2946] = 150, 150, 150, 150
 Recipes:RefreshProfessions()
 local function anyLearned()
     for _, p in ipairs(ns.db.characters[SELF].professions or {}) do
@@ -147,7 +147,7 @@ local function anyLearned()
 end
 check("both professions saved as learned", anyLearned())
 Recipes.loginSettled = nil
-levels[197], levels[2942], levels[186], levels[2950] = 0, 0, 0, 0
+levels[197], levels[2948], levels[186], levels[2946] = 0, 0, 0, 0
 Recipes:RefreshProfessions()
 check("a read during the login retries keeps them", anyLearned())
 Recipes.loginSettled = true
@@ -158,15 +158,15 @@ GetProfessions = function() return nil end
 Recipes:RefreshProfessions()
 check("an empty book once login settled lets them go", not anyLearned())
 check("and the crafts are hidden", Recipes:IsDropped(robe))
-levels[197], levels[2942], levels[186], levels[2950] = 150, 150, 150, 150
+levels[197], levels[2948], levels[186], levels[2946] = 150, 150, 150, 150
 Recipes:RefreshProfessions()
 check("learning again brings them back", anyLearned())
-levels[197], levels[2942], levels[186], levels[2950] = 0, 0, 0, 0
+levels[197], levels[2948], levels[186], levels[2946] = 0, 0, 0, 0
 GetProfessions, GetProfessionInfo = nil, nil
 Recipes:RefreshProfessions()
 check("a client with no book lets them go once settled", not anyLearned())
 Recipes.loginSettled = nil
-levels[197], levels[2942], levels[186], levels[2950] = 1, 1, 150, 150
+levels[197], levels[2948], levels[186], levels[2946] = 1, 1, 150, 150
 Recipes:RefreshProfessions()
 
 print(("\n%d check(s) passed\n"):format(checks))

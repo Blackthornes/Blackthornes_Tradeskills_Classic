@@ -21,7 +21,9 @@ local IGNORED_PROFESSION_PATTERN = "%[DNT%]"
 local IGNORED_SKILL_LINES = { [2933] = true, [2934] = true }
 
 -- Every profession under both of Forever's skill lines (the findings
--- file), by the English name the addon keeps. The client names them in its
+-- file), by the English name the addon keeps. Cooking and First Aid have
+-- two lines as well: their windows hand recipes 2939 and 2942, and without
+-- them Cooking dropped out of Keep in Stock by Profession. The client names them in its
 -- own language ("Verzauberkunst" on a German client), so a check by name
 -- alone only worked in English.
 Recipes.SKILL_LINE_PROFESSIONS = {
@@ -34,7 +36,8 @@ Recipes.SKILL_LINE_PROFESSIONS = {
     [2946] = "Mining",         [186] = "Mining",
     [2947] = "Skinning",       [393] = "Skinning",
     [2948] = "Tailoring",      [197] = "Tailoring",
-    [185] = "Cooking",         [129] = "First Aid",
+    [2939] = "Cooking",        [185] = "Cooking",
+    [2942] = "First Aid",      [129] = "First Aid",
 }
 
 local ENGLISH_PROFESSIONS = {}
