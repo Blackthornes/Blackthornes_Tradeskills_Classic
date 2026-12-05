@@ -72,6 +72,12 @@ function CraftProfit.SellsFor(itemID, costEach)
         return nil
     end
 
+    -- Bind on Pickup: no copy can be listed, whatever price is on file.
+    if ns.Util and ns.Util.IsBoundOnPickup and ns.Util.IsBoundOnPickup(itemID) == true then
+        if vendor then return vendor, "vendor" end
+        return nil
+    end
+
     local net
     if ns.Profit then
         local price = Try(ns.Profit.ChoosePostPrice, ns.Profit, itemID, costEach)

@@ -47,6 +47,8 @@ local RECIPES = {
   [4] = { outputItemID = 20, quantityMin = 2, quantityMax = 2, reagents = { { itemID = 10, quantity = 1 } } },
   [5] = { outputItemID = 30, reagents = { { itemID = 10, quantity = 1 } } },
   [6] = { outputItemID = 77, reagents = { { itemID = 10, quantity = 1 } } },
+  -- Makes a Bind on Pickup item: it can never go to the auction house.
+  [7] = { outputItemID = 78, reagents = { { itemID = 10, quantity = 1 } } },
 }
 ns.Recipes = { GetAny = function(_, id) return RECIPES[id] end }
 
@@ -58,10 +60,10 @@ ns.Cost = {
   end,
   CostOfMany = function(_, _, qty, unit) return unit * qty end,
 }
-ns.Util.IsBoundOnPickup = function(id) return id == 11 end
+ns.Util.IsBoundOnPickup = function(id) return id == 11 or id == 78 end
 
-local POST = { [20] = 2000 }
-local VENDOR = { [20] = 50, [30] = 40 }
+local POST = { [20] = 2000, [78] = 3000 }
+local VENDOR = { [20] = 50, [30] = 40, [78] = 60 }
 ns.Util.GetVendorSellPrice = function(id) return VENDOR[id] end
 ns.Profit = {
   ChoosePostPrice = function(_, id) return POST[id] end,
@@ -180,6 +182,14 @@ do
   check("card: unpriced mat says No price", unpriced[3].value, "|cffMUTEDNo price|r")
   check("card: unpriced mat has no tag", unpriced[3].way, nil)
   check("card: nothing known", #Card.Rows(nil), 3)
+end
+
+-- A Bind on Pickup craft sells to a vendor only, even with an auction price
+-- on file (a list floor, a stale scan or an outside price).
+do
+  local f = CP:For(7)
+  check("bind on pickup: vendor only", f.sellsWay, "vendor")
+  check("bind on pickup: vendor price", f.sells, 60)
 end
 
 if failures > 0 then error(("test_craftprofit: %d failure(s)"):format(failures)) end

@@ -512,4 +512,13 @@ do
     RecipeValue._TextRight(right), ROW_RIGHT)
 end
 
+-- A Bind on Pickup craft shows no auction value beside its name: it can
+-- never be listed.
+do
+  ns.Util.IsBoundOnPickup = function(itemID) return itemID == 2853 end
+  check("bind on pickup shows no market value", RecipeValue:ValueFor(101), nil)
+  check("a sellable craft still shows one", RecipeValue:ValueFor(102), 500)
+  ns.Util.IsBoundOnPickup = nil
+end
+
 print("test_recipevalue: ok")
