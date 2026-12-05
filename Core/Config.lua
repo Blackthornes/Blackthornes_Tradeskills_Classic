@@ -441,6 +441,10 @@ local DEFAULTS = {
         -- "quest" or "any"). Never rename either.
         levelUpHaveSkill = false,
         levelUpLearnFrom = "trainerVendor",
+        -- "Hide Bind on Pickup:" on the LEARN NEXT line and on Recipes to
+        -- Learn (2026-12-05): leave out recipes whose craft binds when
+        -- made. Off by default. Never rename.
+        levelUpHideBound = false,
         -- The recipe wishlist (2026-11-17): stars on recipes to learn, and
         -- a note at a vendor or trainer that teaches one. Off unless ticked.
         -- "Wishlist First" on Level Up's LEARN NEXT line and on Recipes to

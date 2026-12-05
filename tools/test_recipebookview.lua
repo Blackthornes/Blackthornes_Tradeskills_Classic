@@ -469,8 +469,8 @@ local plain = View.New({ order = "skill" })
 plain.Build(Frame())
 check("the Profit copy has no filters", plain._widgets.haveSkill, nil)
 local made = {}
-ns.Widgets.CreateCheckbox = function(_, text)
-  local box = Stub({ text = text, SetChecked = function(self, v) self.checkedNow = v end })
+ns.Widgets.CreateCheckbox = function(_, text, onToggle)
+  local box = Stub({ text = text, onToggle = onToggle, SetChecked = function(self, v) self.checkedNow = v end })
   made[text] = box
   return box
 end
@@ -509,6 +509,15 @@ filtered.Refresh()
 local cookingKept = false
 for _, entry in ipairs(list.data) do if entry.recipeID == 4 then cookingKept = true end end
 check("Have Skill keeps a Cooking recipe at your 225", cookingKept, true)
+-- Hide Bind on Pickup (2026-12-05): the same saved choice as LEARN NEXT's.
+check("Hide Bind on Pickup shows", made["Hide Bind on Pickup"] ~= nil, true)
+check("it starts off", filterAsked.hideBound, false)
+config.levelUpHideBound = true
+filtered.Refresh()
+check("a choice made on LEARN NEXT is passed to the filter", filterAsked.hideBound, true)
+check("and shows on the switch", made["Hide Bind on Pickup"].checkedNow, true)
+made["Hide Bind on Pickup"].onToggle(false)
+check("turning it off here is saved for both", config.levelUpHideBound, false)
 rows[4] = nil
 ns.Recipes.GetLearnedWithSecondary = nil
 ns.Config, ns.LearnNext = savedConfig, nil

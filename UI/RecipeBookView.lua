@@ -731,9 +731,11 @@ local function NewView(opts)
             end
             local before = #rows
             local counts
-            rows, counts = ns.LearnNext.Filter(rows, { haveSkill = state.haveSkill, learnFrom = state.learnFrom })
+            rows, counts = ns.LearnNext.Filter(rows, { haveSkill = state.haveSkill,
+                hideBound = state.hideBound, learnFrom = state.learnFrom })
             filteredOut = before > 0 and #rows == 0
             widgets.haveSkill:SetChecked(state.haveSkill)
+            widgets.hideBound:SetChecked(state.hideBound)
             widgets.learnFrom:SetOptions(widgets.learnFromOptions(counts))
             widgets.learnFrom:SetValue(state.learnFrom)
         end
@@ -874,8 +876,18 @@ local function NewView(opts)
         haveSkill:HookScript("OnLeave", function() GameTooltip:Hide() end)
         widgets.haveSkill = haveSkill
 
+        -- Hide Bind on Pickup (2026-12-05), the same saved choice as the
+        -- LEARN NEXT line's.
+        local hideBound = Widgets.CreateCheckbox(view, L["Hide Bind on Pickup"], function(checked)
+            state.hideBound = checked and true or false
+            if ns.Config then ns.Config:Set("levelUpHideBound", state.hideBound) end
+            instance.Refresh()
+        end, state.hideBound)
+        hideBound:SetPoint("LEFT", haveSkill, "RIGHT", 16, 0)
+        widgets.hideBound = hideBound
+
         local label = Theme.CreateLabel(view, "small", "text", "LEFT")
-        label:SetPoint("LEFT", haveSkill, "RIGHT", 16, 0)
+        label:SetPoint("LEFT", hideBound, "RIGHT", 16, 0)
         label:SetText(L["Learn From:"])
         widgets.learnFromLabel = label
 
@@ -901,6 +913,7 @@ local function NewView(opts)
     ReadFilters = function()
         local LearnNext = ns.LearnNext
         state.haveSkill = ns.Config ~= nil and ns.Config:Get("levelUpHaveSkill") == true
+        state.hideBound = ns.Config ~= nil and ns.Config:Get("levelUpHideBound") == true
         local from = ns.Config and ns.Config:Get("levelUpLearnFrom")
         local known = from == "any"
         for _, choice in ipairs(LearnNext.LEARN_FROM) do

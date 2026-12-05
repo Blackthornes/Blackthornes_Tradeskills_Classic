@@ -73,6 +73,7 @@ local state = {
     learnNext = true,
     haveSkill = false,      -- Learn next's "Have Skill" (2026-11-17)
     learnFrom = "trainerVendor", -- and its "Learn From:"
+    hideBound = false,      -- and its "Hide Bind on Pickup" (2026-12-05)
     learnBuilt = nil,       -- Learn next's rows as built, before those two
     wishlistFirst = true,   -- "Wishlist First" on the LEARN NEXT line (UI/Wishlist.lua)
     selected = nil,
@@ -436,6 +437,16 @@ local function MakeHeadingFilters(row)
     haveSkill:HookScript("OnLeave", function() GameTooltip:Hide() end)
     row.haveSkill = haveSkill
 
+    -- Hide Bind on Pickup (2026-12-05), the same saved choice as Profit's
+    -- Recipes to Learn.
+    local hideBound = Widgets.CreateCheckbox(row, L["Hide Bind on Pickup"], function(checked)
+        state.hideBound = checked and true or false
+        ns.Config:Set("levelUpHideBound", state.hideBound)
+        Refresh(true)
+    end, state.hideBound)
+    hideBound:SetPoint("RIGHT", haveSkill, "LEFT", -12, 0)
+    row.hideBound = hideBound
+
 end
 
 --- The line under LEARN NEXT when the filters leave nothing: words and
@@ -474,6 +485,7 @@ local function ShowHeadingRow(row, heading, empty)
     if heading then
         MakeHeadingFilters(row)
         row.haveSkill:SetChecked(state.haveSkill)
+        row.hideBound:SetChecked(state.hideBound)
         row.learnFrom:SetOptions(LearnFromOptions(state.learnCounts))
         row.learnFrom:SetValue(state.learnFrom)
         row.learnFrom:ClearAllPoints()
@@ -483,7 +495,7 @@ local function ShowHeadingRow(row, heading, empty)
             row.learnFrom:SetPoint("RIGHT", row, "RIGHT", -8, 0)
         end
     end
-    for _, part in ipairs({ row.haveSkill, row.learnFrom, row.learnFromLabel }) do
+    for _, part in ipairs({ row.haveSkill, row.hideBound, row.learnFrom, row.learnFromLabel }) do
         if part then part:SetShown(heading) end
     end
     if not heading and row.learnFrom and row.learnFrom.menu then row.learnFrom.menu:Hide() end
@@ -491,7 +503,7 @@ local function ShowHeadingRow(row, heading, empty)
     if row.emptyText then
         row.emptyText:SetShown(empty == true)
         -- Show All only when it would change something.
-        row.showAll:SetShown(empty == true and not (not state.haveSkill
+        row.showAll:SetShown(empty == true and not (not state.haveSkill and not state.hideBound
             and state.learnFrom == ns.LearnNext.LEARN_FROM_DEFAULT))
     end
     heading = heading or empty == true
@@ -1444,7 +1456,8 @@ local function LearnRows(reuse)
         end
         state.learnBuilt = rows
     end
-    local kept, counts = ns.LearnNext.Filter(rows, { haveSkill = state.haveSkill, learnFrom = state.learnFrom })
+    local kept, counts = ns.LearnNext.Filter(rows, { haveSkill = state.haveSkill,
+        hideBound = state.hideBound, learnFrom = state.learnFrom })
     state.learnCounts = counts
     -- Wishlist First (2026-11-17): starred recipes at the top, in the
     -- order they had; the rest below as before. Sorts what was kept.
@@ -1452,9 +1465,11 @@ local function LearnRows(reuse)
     return kept, #rows
 end
 
---- Show All under LEARN NEXT: both filters back as they start.
+--- Show All under LEARN NEXT: the filters back as they start.
 ResetLearnFilters = function()
     state.haveSkill = false
+    state.hideBound = false
+    ns.Config:Set("levelUpHideBound", false)
     state.learnFrom = ns.LearnNext.LEARN_FROM_DEFAULT
     ns.Config:Set("levelUpHaveSkill", false)
     ns.Config:Set("levelUpLearnFrom", state.learnFrom)
@@ -1635,6 +1650,7 @@ local function Build(container)
     state.learnNext = ns.Config:Get("levelUpLearnNext") ~= false
     -- Its Have Skill and Learn From, on the LEARN NEXT line (2026-11-17).
     state.haveSkill = ns.Config:Get("levelUpHaveSkill") == true
+    state.hideBound = ns.Config:Get("levelUpHideBound") == true
     local from = ns.Config:Get("levelUpLearnFrom")
     state.learnFrom = LearnFromKnown(from) and from or ns.LearnNext.LEARN_FROM_DEFAULT
     state.wishlistFirst = ns.Config:Get("levelUpWishlistFirst") ~= false

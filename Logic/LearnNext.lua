@@ -843,9 +843,12 @@ function LearnNext.Matches(row, from)
 end
 
 --- The rows already built, filtered: Have Skill leaves out those still out
---- of reach, then Learn From keeps the way picked. Nothing is read again.
+--- of reach, Hide Bind on Pickup those whose craft binds when made, then
+--- Learn From keeps the way picked. Nothing is read again.
 --
 -- @param opts.haveSkill  leave out locked rows
+-- @param opts.hideBound  leave out rows whose craft is Bind on Pickup (an
+--   item the client can't tell yet stays)
 -- @param opts.learnFrom  one of LEARN_FROM
 -- @return kept, counts ({ [choice] = rows it would keep, after Have Skill })
 function LearnNext.Filter(rows, opts)
@@ -855,7 +858,7 @@ function LearnNext.Filter(rows, opts)
     local kept, counts = {}, {}
     for _, choice in ipairs(LearnNext.LEARN_FROM) do counts[choice] = 0 end
     for _, row in ipairs(rows or {}) do
-        if not (opts.haveSkill and row.locked) then
+        if not (opts.haveSkill and row.locked) and not (opts.hideBound and LearnNext.MakesBound(row)) then
             for _, choice in ipairs(LearnNext.LEARN_FROM) do
                 if LearnNext.Matches(row, choice) then counts[choice] = counts[choice] + 1 end
             end
@@ -863,6 +866,15 @@ function LearnNext.Filter(rows, opts)
         end
     end
     return kept, counts
+end
+
+--- Does a row's craft bind when it is made? Only a sure yes counts.
+function LearnNext.MakesBound(row)
+    local item = row and (row.outputItemID or (row.record and row.record.outputItemID))
+    local Util = ns.Util
+    if not item or not (Util and Util.IsBoundOnPickup) then return false end
+    local ok, bound = pcall(Util.IsBoundOnPickup, item)
+    return ok and bound == true
 end
 
 --- What to pin the map for: the recipe item's name or the recipe's.
