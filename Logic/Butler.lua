@@ -270,6 +270,16 @@
 -- too. Prices play no part. Kept for 60 seconds or until the recipes are
 -- read again. nil on any error.
 --
+-- Butler's "Recipes You Can Learn:" (always on; a 225 tailor was told to
+-- sell a 250 Tailoring recipe, the owner said fix it, 2026-12-05) asks:
+--
+--   _G.BlackthornesTS.Butler:LearnerFor(itemID, leaveOut) -- a table, or nil; reads only
+--
+-- { me = true } when the one playing has the profession and doesn't know
+-- it, else { to (full name) } for the first alt AltLevelUp:CanLearn names
+-- that holds no copy; each with profession, skill (what it needs), has and
+-- now (true when the skill is already high enough). Butler keeps it.
+--
 -- Butler's "Craft When It Pays More" (2026-10-19, a player asked, the
 -- owner said build it, off unless ticked in Butler) asks, only while that
 -- is on, whether a bag item is worth more made into something:
