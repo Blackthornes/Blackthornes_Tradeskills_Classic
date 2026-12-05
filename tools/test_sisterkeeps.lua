@@ -546,6 +546,35 @@ do
     local clam = LineFor(lines, CLAM)
     check("one recipe is held for the alt", clam and clam.count, 2)
 end
+
+-- Butler's "Recipes You Can Learn:" (2026-12-05: a 225 tailor was offered
+-- a 250 Tailoring recipe to sell).
+local learnOn = true
+local marks = {}
+altOn, recipesOn = false, false
+ns.Butler.LearnerFor = function(_, id)
+    if id == CLAM then return { me = true, profession = "Tailoring", skill = 250, has = 225, now = false } end
+end
+-- Reset puts back fresh sisters, so the Butler answers go in after it.
+local function Learn()
+    Reset()
+    sisterKeepsOn = false
+    BlackthornesButler.Verdicts.Choice = function(_, id) return marks[id] end
+    BlackthornesButler.Verdicts.RuleOn = function(_, id) return id == "learnRecipes" and learnOn end
+end
+Learn()
+do
+    local clam = LineFor(Posting:GetPostable({ includeAll = true }), CLAM)
+    check("a recipe the one playing will learn: one held", clam and clam.count, 2)
+    check("with the skill it needs", clam and clam.keptWhy, "You can learn this at 250")
+end
+learnOn = false
+Learn()
+check("the rule off in Butler: it all sells", LineFor(Posting:GetPostable({ includeAll = true }), CLAM).count, 3)
+learnOn = true
+marks[CLAM] = "sell"
+Learn()
+check("an Always sell mark wins", LineFor(Posting:GetPostable({ includeAll = true }), CLAM).count, 3)
 ns.Butler = nil
 
 print("\na new copy sells while the set's own copy is worn (2026-11-27)")
