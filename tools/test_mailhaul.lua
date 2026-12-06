@@ -369,7 +369,7 @@ check("the ribbon says so",                            MailReport.frame.ribbon.t
 
 --------------------------------------------------------------------------------
 print("")
-print("nothing collected, nothing saved; the setting stops the window only")
+print("nothing collected, nothing saved; the setting stops the window and the chat line")
 --------------------------------------------------------------------------------
 
 inbox = { Sold("Linen Bag", 700) }
@@ -382,9 +382,13 @@ local reportsBefore = #shownReports
 Open()
 Take(1)
 check("the tally stays hidden with the setting off",   MailReport.tally.shown, false)
+local printedBefore = #printed
 local quiet = Close()
 check("the visit is still saved",                      quiet ~= nil and #MailHaul:GetHistory(), 3)
 check("but no window opens",                           #shownReports, reportsBefore)
+-- A player turned Mail Report off and still saw "Mail collected: ..." in
+-- chat (Discord, 2026-11-29). Off means no window and no chat line.
+check("and no chat line either",                       #printed, printedBefore)
 settings.mailReport = true
 
 --------------------------------------------------------------------------------

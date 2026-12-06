@@ -9,7 +9,8 @@
 --
 -- Read through `_G.BlackthornesFarmer`, inside a pcall. Farmer's CLAUDE.md
 -- asks its side to keep that global, `Goals`, `Goals:Find(name)`,
--- `Goals:Set(name, amount)`, `Goals:Remove(name)` and `GoalsUI:Show()`
+-- `Goals:Set(name, amount[, itemID])` (the ID since 2026-12-06, for the
+-- icon and count), `Goals:Remove(name)` and `GoalsUI:Show()`
 -- stable.
 
 local _, ns = ...
@@ -77,7 +78,7 @@ local function Apply(farmer, itemID, amount)
         existed = ok and found ~= nil
     end
 
-    local ok, goal, why = pcall(Goals.Set, Goals, name, amount)
+    local ok, goal, why = pcall(Goals.Set, Goals, name, amount, itemID)
     if not ok then return nil, L["Farmer could not make it. It may need updating"] end
     if type(goal) ~= "table" then return nil, tostring(why or L["Farmer said no"]), name end
 
@@ -177,7 +178,7 @@ function FarmerGoals:Follow()
                 followed[itemID] = nil
                 gone[#gone + 1] = name
             elseif need ~= target then
-                local ok, changed = pcall(Goals.Set, Goals, name, need)
+                local ok, changed = pcall(Goals.Set, Goals, name, need, itemID)
                 if ok and type(changed) == "table" then
                     kept.target = tonumber(changed.target) or need
                     moved[#moved + 1] = ("%s %d"):format(name, kept.target)

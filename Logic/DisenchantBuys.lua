@@ -46,6 +46,15 @@ DisenchantBuys.version = 0
 -- Not saved: a search is only meant for this visit to the auction house.
 DisenchantBuys.intents = {}
 
+-- [itemID] = where that search came from: "snipe", "quick" (Buy One) or
+-- "search" (the tab's Search button or a row's right-click). Bought and
+-- Broken (Logic/DisenchantLedger.lua) keeps it with the buy.
+DisenchantBuys.intentFrom = {}
+
+local function Ledger()
+    return ns.DisenchantLedger
+end
+
 local function Now()
     return type(time) == "function" and time() or 0
 end
@@ -112,6 +121,8 @@ function DisenchantBuys:Mark(itemID, count)
     local have = self:Count(itemID)
     if have >= count then return end
     self:Add(itemID, count - have)
+    local ledger = Ledger()
+    if ledger then pcall(ledger.MarkedByHand, ledger, itemID, count - have) end
 end
 
 --- Take the mark off an item.
@@ -120,16 +131,26 @@ function DisenchantBuys:Unmark(itemID)
     itemID = tonumber(itemID)
     if marks and itemID and marks[itemID] ~= nil then
         marks[itemID] = nil
+        local ledger = Ledger()
+        if ledger then pcall(ledger.Left, ledger, itemID, 0) end
         Changed()
     end
 end
 
---- One (or `count`) of a marked item was disenchanted.
-function DisenchantBuys:Used(itemID, count)
+--- One (or `count`) of a marked item was disenchanted. `results` and
+--- `atSalvager` (from DisenchantLog) go to the buy it matches in Bought
+--- and Broken.
+function DisenchantBuys:Used(itemID, count, results, atSalvager)
     local marks = self:GetMarks(false)
     itemID = tonumber(itemID)
     local mark = marks and itemID and marks[itemID]
     if type(mark) ~= "table" then return end
+    local ledger = Ledger()
+    if ledger then
+        for _ = 1, math.max(1, tonumber(count) or 1) do
+            pcall(ledger.Broke, ledger, itemID, results, atSalvager)
+        end
+    end
     mark.count = (tonumber(mark.count) or 0) - (tonumber(count) or 1)
     if mark.count <= 0 then marks[itemID] = nil end
     Changed()
@@ -154,10 +175,14 @@ end
 -- Buying
 --------------------------------------------------------------------------------
 
---- The Disenchanting tab sent a search for this item.
-function DisenchantBuys:Intend(itemID)
+--- The Disenchanting tab, Snipe or Buy One sent a search for this item.
+--- `from` says which ("search" when not given).
+function DisenchantBuys:Intend(itemID, from)
     itemID = tonumber(itemID)
-    if itemID then self.intents[itemID] = Now() end
+    if itemID then
+        self.intents[itemID] = Now()
+        self.intentFrom[itemID] = from or "search"
+    end
 end
 
 --- Was a search for this item sent from the Disenchanting tab lately?
@@ -166,15 +191,23 @@ function DisenchantBuys:Intended(itemID)
     return at ~= nil and Now() - at <= self.INTENT_SECONDS
 end
 
---- The auction house said a purchase went through (AHBuys:Confirm).
-function DisenchantBuys:OnBought(itemID, quantity)
+--- The auction house said a purchase went through (AHBuys:Confirm), for
+--- `paid` copper when the client said. Returns the Bought and Broken
+--- record, so a price told later can be set on it.
+function DisenchantBuys:OnBought(itemID, quantity, paid)
     itemID, quantity = tonumber(itemID), tonumber(quantity)
     if not itemID or not quantity or quantity <= 0 then return end
     if not self:Intended(itemID) then return end
 
     self:Add(itemID, quantity)
+    local ledger, record = Ledger(), nil
+    if ledger then
+        local ok, buy = pcall(ledger.Bought, ledger, itemID, quantity, paid, self.intentFrom[itemID])
+        if ok then record = buy end
+    end
     ns.Print(L.Format("marked %d %s bought to disenchant. Right-click it on the Disenchanting tab to unmark it.",
         quantity, Util.GetItemLabel(itemID)))
+    return record
 end
 
 --------------------------------------------------------------------------------
@@ -245,11 +278,14 @@ function DisenchantBuys:Settle()
             changed = true
         else
             local held = self:Held(itemID)
+            local ledger = Ledger()
             if held <= 0 then
                 marks[itemID] = nil
+                if ledger then pcall(ledger.Left, ledger, itemID, 0) end
                 changed = true
             elseif count > held then
                 mark.count = held
+                if ledger then pcall(ledger.Left, ledger, itemID, held) end
                 changed = true
             end
         end

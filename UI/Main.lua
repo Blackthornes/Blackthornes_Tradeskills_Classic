@@ -295,6 +295,17 @@ function UI:BuildHeader()
 
     self.header = header
 
+    -- Lists, left of Scan: the shopping lists away from the auction house
+    -- (a player's report, 2026-11-28: they could only be changed there).
+    local listsButton = Widgets.CreateButton(header, L["Lists"], function()
+        if ns.ShoppingListsView and ns.ShoppingListsView.ToggleWindow then ns.ShoppingListsView:ToggleWindow() end
+    end, { width = 64, height = SCAN_BUTTON_HEIGHT, tooltip = L["Make and change your shopping lists anywhere."] })
+    -- Sized to its word, which runs longer in some languages.
+    local listsWidth = listsButton.label and Theme.TextWidth and Theme.TextWidth(listsButton.label)
+    if listsWidth then listsButton:SetWidth(math.max(64, math.ceil(listsWidth) + 24)) end
+    listsButton:SetPoint("RIGHT", scanButton, "LEFT", -6, 0)
+    self.listsButton = listsButton
+
     local progress = Widgets.CreateProgressBar(window)
     progress:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
     progress:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, 0)
@@ -1511,24 +1522,38 @@ end
 -- prints the reason.
 --
 -- @param name the label to go back to once the wait is over
+--- Put words on a button only when it does not say them already. This
+--- runs for every Sell row four times a second, and nearly every time the
+--- words are the ones the button shows. Read from the button's own label,
+--- never remembered, so words set some other way are seen. A button with
+--- no label to read is set every time.
+local function SetWords(button, text)
+    local label = button.label
+    if type(label) == "table" and type(label.GetText) == "function" then
+        local ok, shown = pcall(label.GetText, label)
+        if ok and shown == text then return end
+    end
+    button:SetText(text)
+end
+
 local function ApplyWaitLabel(button, name, seconds, reason)
     if not button then return end
 
     if seconds and seconds > 0.05 then
         -- Rounded up, so the last fraction of a second still shows "1s" rather
         -- than sitting on "0s" while the wait is genuinely still running.
-        button:SetText(("%ds"):format(math.max(1, math.ceil(seconds))))
+        SetWords(button, ("%ds"):format(math.max(1, math.ceil(seconds))))
         button.waitingLabel = true
         button.waitTip = reason
     elseif reason then
         -- No number to give: the client's throttle and the player's own sell
         -- window both end when they end. Saying "wait" beats counting down to
         -- zero and then carrying on refusing.
-        button:SetText(L["wait"])
+        SetWords(button, L["wait"])
         button.waitingLabel = true
         button.waitTip = reason
     else
-        button:SetText(name)
+        SetWords(button, name)
         button.waitingLabel = false
         button.waitTip = nil
     end

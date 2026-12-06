@@ -114,7 +114,7 @@ ns.Widgets = {
 
 local lists = {}
 ns.Widgets.CreateScrollList = function(_, opts)
-    local list = Stub({ SetData = function(self, data) self.data = data end, opts = opts })
+    local list = Shown({ SetData = function(self, data) self.data = data end, opts = opts })
     lists[#lists + 1] = list
     return list
 end
@@ -189,6 +189,17 @@ local tabs = {}
 ns.UI = Stub({ RegisterTab = function(_, registered) tabs[registered.key] = registered end })
 
 assert(loadfile(lfs_cwd .. "/UI/Columns.lua"))("Blackthornes_TS", ns)
+
+-- Bought and Broken (2026-11-30): a page that shows once something was
+-- bought to disenchant. Its own drawing is tested in
+-- tools/test_disenchantledgerview.lua; here only the page switching.
+local ledgerHas, ledgerShown, ledgerDrawn = false, nil, 0
+ns.DisenchantLedger = { Has = function() return ledgerHas end }
+ns.DisenchantLedgerView = {
+    Build = function() end,
+    Show = function(_, shown) ledgerShown = shown end,
+    Refresh = function() ledgerDrawn = ledgerDrawn + 1 end,
+}
 
 assert(loadfile(lfs_cwd .. "/UI/Tab_Disenchanting.lua"))("Blackthornes_TS", ns)
 
@@ -284,5 +295,20 @@ print("\nback to the auction house")
 pages.onSelect("auction")
 check("the deals come back", list.data == auctionRows)
 check("and the Disenchant button goes", not disenchant.shown)
+
+print("\nthe Bought and Broken page")
+check("there is a page for it", pages.tabs[4] and pages.tabs[4].key == "ledger"
+    and pages.tabs[4].text == "Bought and Broken")
+pages.onSelect("ledger")
+check("with nothing bought it goes back to the deals", ledgerShown == false and ledgerDrawn == 0
+    and list.data == auctionRows)
+ledgerHas = true
+pages.onSelect("ledger")
+check("once something was bought it draws", ledgerShown == true and ledgerDrawn == 1)
+check("the other pages' list hides", list.shown == false)
+check("no Disenchant button stays armed for it", ns.Disenchanter.anchor == nil)
+pages.onSelect("auction")
+check("going back hides it", ledgerShown == false and list.shown and list.data == auctionRows)
+ledgerHas = false
 
 print(("\n%d check(s) passed\n"):format(checks))

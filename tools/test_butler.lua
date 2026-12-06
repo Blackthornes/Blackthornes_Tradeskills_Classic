@@ -272,6 +272,8 @@ check("empty counts are left out", held[1].bank[7], nil)
 check("an alt's bags are its snapshot", held[2].bags[1], 2)
 check("a key that is not an item is left out", held[2].bags["x"], nil)
 check("when the bags were read", held[2].bagsAt, 50)
+check("an alt's professions with their skill", held[2].professions[1] and held[2].professions[1].name
+  .. " " .. held[2].professions[1].skill, "Enchanting 150")
 check("its mail", held[2].mail[4], 1)
 check("when the mail was read", held[2].mailAt, 60)
 check("never read is nil", held[2].bankAt, nil)
@@ -333,6 +335,9 @@ local started = Butler:FillMail("Ana", { { itemID = 3, count = 5 }, { itemID = "
 check("filling starts", started, true)
 check("to the character's full mail name", filled and filled.recipient, "Ana Smith")
 check("only real counts go in", filled and #filled.items, 1)
+Butler:FillMail("Ana", { { itemID = 3, count = 1, link = "|cff1eff00|Hitem:15012::::::::18:1485:::1:12731|h[Boots of the Bear]|h|r" } })
+check("the version Butler said to mail rides along by its link",
+    filled.items[1].link, "|cff1eff00|Hitem:15012::::::::18:1485:::1:12731|h[Boots of the Bear]|h|r")
 Butler:FillMail("Zed", { { itemID = 3, count = 1 } })
 check("a name not on record is used as typed", filled.recipient, "Zed")
 -- Two characters sharing a first name are "Ana S." and "Ana T." to Butler,
@@ -399,6 +404,18 @@ check("what the bank should give: no more than it holds", wants[3], 2)
 check("nothing for what it makes", wants[1], nil)
 ns.Inventory.GetBankCount = function(_, itemID) return itemID == 3 and 20 or 0 end
 check("up to what the crafts are short", Butler:FromBank()[3], 7)
+-- Keep on This Character never holds the bank back from the character's
+-- own crafts (the owner, 2026-11-29): it only stops an item leaving.
+assert(loadfile(lfs_cwd .. "/Logic/KeepHere.lua"))("Blackthornes_TS", ns)
+ns.KeepHere:Set(3, 20)
+check("all the bank holds is kept: still taken for the craft", Butler:FromBank()[3], 7)
+ns.KeepHere:Set(3, 15)
+check("some kept: the craft still gets what it needs", Butler:FromBank()[3], 7)
+_G.BlackthornesButler = { KeepHere = { Count = function(_, itemID) return itemID == 3 and 9999 or nil end } }
+check("Butler's Keep All: still taken for the craft", Butler:FromBank()[3], 7)
+_G.BlackthornesButler = nil
+ns.KeepHere:Set(3, 0)
+check("no keep: as before", Butler:FromBank()[3], 7)
 ns.Inventory.GetBagCount = function() return 10 end
 check("carried enough: nothing", Butler:FromBank()[3], nil)
 ns.QueueMail.GetPlan = function() error("boom") end

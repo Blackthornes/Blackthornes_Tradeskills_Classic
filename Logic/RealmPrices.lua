@@ -380,7 +380,7 @@ function RealmPrices:OnPrices(sender, body, channel, channelName, target)
         self.counts[who] = tally
     end
 
-    local taken = 0
+    local taken, moved = 0, false
     local items = {}
     for idText, marketText, lowestText in list:gmatch("(%w+),(%w+),?(%w*);") do
         if tally.items >= self.MAX_PER_SENDER_HOUR then break end
@@ -391,12 +391,22 @@ function RealmPrices:OnPrices(sender, body, channel, channelName, target)
         if itemID and itemID > 0 and itemID <= self.MAX_ITEM_ID and itemID == math.floor(itemID)
             and ns.Prices.IsCredible(market) and ns.Prices.IsCredible(lowest)
             and not TooFar(itemID, market) then
-            self:Store(itemID, who, at, market, lowest)
+            -- Counted as a change only when it moves a price a list
+            -- reads (Prices:SharedMoved).
+            local prices = ns.Prices
+            if prices.SharedAnswer and prices.SharedMoved then
+                local a, b, c = prices:SharedAnswer(itemID)
+                self:Store(itemID, who, at, market, lowest)
+                prices:SharedMoved(itemID, a, b, c)
+            else
+                self:Store(itemID, who, at, market, lowest)
+                moved = true
+            end
             items[itemID] = true
             taken = taken + 1
         end
     end
-    if taken > 0 then ns.Prices.changes = (ns.Prices.changes or 0) + 1 end
+    if moved then ns.Prices.changes = (ns.Prices.changes or 0) + 1 end
     if taken > 0 then self:NoteHeard(who, items, now) end
 end
 

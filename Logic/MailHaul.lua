@@ -756,12 +756,15 @@ function MailHaul:EndVisit()
     while #history > MAX_HAULS do table.remove(history, 1) end
 
     self.last = haul
-    self:Announce(haul)
+    -- Mail Report off stops the chat line too, not just the window (a
+    -- player's report, 2026-11-29). The visit is still saved.
+    local reportOn = ns.Config:Get("mailReport") ~= false
+    if reportOn then self:Announce(haul) end
 
     -- The Sales tab's Mailbox visits list gains a row.
     if ns.UI and ns.UI.RefreshActiveTab then pcall(ns.UI.RefreshActiveTab, ns.UI) end
 
-    if ns.Config:Get("mailReport") ~= false and ns.MailReport then
+    if reportOn and ns.MailReport then
         local ok, err = pcall(ns.MailReport.Show, ns.MailReport, haul)
         if not ok then ns.Debug("mail report:", tostring(err)) end
     end
@@ -769,7 +772,7 @@ function MailHaul:EndVisit()
     return haul
 end
 
---- One line in chat, so the haul is on record even with the window off.
+--- One line in chat beside the window. Mail Report off stops both.
 function MailHaul:Announce(haul)
     local parts = { L.Format("Mail collected: %s", Util.FormatMoney(haul.total)) }
 

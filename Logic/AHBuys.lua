@@ -231,14 +231,22 @@ AHBuys.awaiting = nil
 
 --- What the shopping list would have said these units cost, before the
 --- player looked them up (Prices:CostBeforeLook): the vendor's price for
---- what a vendor sells, else up the auction listings.
+--- what a vendor sells, else up the auction listings. A shop with only a
+--- few in stock, or one set to Buy past on the Level Up tab, is passed over
+--- as the list passes it over (3 Earthroot "expected" 2s 40c from such a
+--- shop while the list showed 3s 60c, a player's report 2026-11-30).
 function AHBuys:Estimate(itemID, quantity)
     local vendor = ns.Vendor and ns.Vendor.GetUnitPrice and ns.Vendor:GetUnitPrice(itemID)
+    if vendor and ns.Vendor.IsLimited and ns.Vendor:IsLimited(itemID) then vendor = nil end
     local auction
     if ns.Prices and ns.Prices.CostBeforeLook then
         local ok, cost = pcall(ns.Prices.CostBeforeLook, ns.Prices, itemID, quantity,
             function(seen) return AHBuys:BoughtSince(itemID, seen) end)
         auction = ok and tonumber(cost) or nil
+    end
+    -- Set to Buy counts only while the auction house has a price, as on the list.
+    if vendor and auction and ns.Cost and ns.Cost.SkipsVendor and ns.Cost:SkipsVendor(itemID) then
+        vendor = nil
     end
     if vendor and (not auction or vendor * quantity <= auction) then return vendor * quantity end
     return auction
@@ -298,6 +306,7 @@ function AHBuys:NotePaid(wait)
     if not self.settling or self.settling.entry ~= entry then
         self:NoteCost(entry)
     end
+    return entry
 end
 
 function AHBuys:NoteCost(entry)
@@ -319,7 +328,7 @@ function AHBuys:Confirm(auctionID)
     -- An item purchase names its auction; another one's answer is not ours.
     if auctionID and wait.auctionID and auctionID ~= wait.auctionID then return end
     self.awaiting = nil
-    self:NotePaid(wait)
+    local paidEntry = self:NotePaid(wait)
     -- What was bought is off the auction house now, so the lists that offer
     -- it (Disenchanting, Deals) stop offering it at that price. Before
     -- Record, whose redraw then shows it. An item's buyout names its unit
@@ -335,7 +344,15 @@ function AHBuys:Confirm(auctionID)
     self:Record(wait.itemID, wait.quantity)
     -- Bought after a search from the Disenchanting tab: marked to disenchant.
     local buys = ns.DisenchantBuys
-    if buys and buys.OnBought then pcall(buys.OnBought, buys, wait.itemID, wait.quantity) end
+    -- With what it cost, for Bought and Broken. When the gold leaves later,
+    -- OnMoney sets the real price on that record too.
+    if buys and buys.OnBought then
+        local ok, record = pcall(buys.OnBought, buys, wait.itemID, wait.quantity, paidEntry and paidEntry.paid)
+        local settling = self.settling
+        if ok and record and settling and paidEntry and settling.entry == paidEntry then
+            settling.ledgerBuy = record
+        end
+    end
     -- Bought from a shopping list's search: its results look again.
     local lists = ns.ShoppingListsView
     if lists and lists.OnBought then pcall(lists.OnBought, lists, wait.itemID, wait.quantity) end
@@ -355,6 +372,10 @@ function AHBuys:OnMoney()
         if money and settling.money - money > 0 and Now() - settling.at <= self.SETTLE_WINDOW then
             settling.entry.paid = settling.money - money
             Changed()
+            local ledger = ns.DisenchantLedger
+            if settling.ledgerBuy and ledger and ledger.Repriced then
+                pcall(ledger.Repriced, ledger, settling.ledgerBuy, settling.entry.paid)
+            end
         end
         self:NoteCost(settling.entry)
     end

@@ -124,6 +124,8 @@
 --                  mailAt, nil when never read this way (2026-11-10).
 --   clearedAt      when the player last cleared this character's saved
 --                  items (Butler:ClearHoldings), else nil.
+--   professions    { { name (the client's), skill } }, each learned
+--                  profession as saved, highest skill first (2026-11-27).
 --
 -- At a mailbox and the bank (2026-10-11), Butler asks two more things:
 --
@@ -267,6 +269,34 @@
 -- craft is orange or yellow ("optimal" or "medium"), Cooking and First Aid
 -- too. Prices play no part. Kept for 60 seconds or until the recipes are
 -- read again. nil on any error.
+--
+-- Butler's "Recipes You Can Learn:" (always on; a 225 tailor was told to
+-- sell a 250 Tailoring recipe, the owner said fix it, 2026-12-05) asks:
+--
+--   _G.BlackthornesTS.Butler:LearnerFor(itemID, leaveOut) -- a table, or nil; reads only
+--
+-- { me = true } when the one playing has the profession and doesn't know
+-- it, else { to (full name) } for the first alt AltLevelUp:CanLearn names
+-- that holds no copy; each with profession, skill (what it needs), has and
+-- now (true when the skill is already high enough). Butler keeps it.
+--
+-- Butler's "Send Level Up Materials to Alts:" and "Mail Recipes to Who
+-- Can Learn Them:" (a player asked, the owner said build it, 2026-11-27,
+-- both off unless ticked in Butler) ask, only while ticked:
+--
+--   _G.BlackthornesTS.Butler:AltLevelUp()        -- a table, or nil; reads only
+--   _G.BlackthornesTS.Butler:RecipeFor(itemID)   -- a table, or nil; reads only
+--
+-- AltLevelUp is { [itemID] = { to (full name), count, profession (the
+-- client's name) } }: what an alt's Road to 300 still needs from the
+-- recipes it knows, less its bags, bank, mail and what is on its way
+-- (Logic/AltLevelUp.lua). nil while the first answer is worked out; Butler
+-- is told (Verdicts:Changed) when a new one differs. RecipeFor is { to,
+-- profession, skill (what the recipe needs), has (the alt's skill), now
+-- (true when it can learn it now) } for a recipe item nobody on the
+-- account knows, that the character playing can't learn now itself, and
+-- that no alt already holds; the alt is AltLevelUp:CanLearn's first.
+-- Both only for characters the one playing can mail, never itself.
 --
 -- Butler's "Craft When It Pays More" (2026-10-19, a player asked, the
 -- owner said build it, off unless ticked in Butler) asks, only while that
@@ -674,7 +704,16 @@ local function AuctionNow(itemID, auction, link)
     local prices = ns.Prices
     if not (prices and prices.GetScanValue and prices.IsStale) then return nil end
     if prices:IsStale(itemID) then return nil end
-    local rival = PriceOf(itemID, link, "rival")
+    local rival
+    -- A random suffix copy compares with its own suffix's listings only:
+    -- with none up, the player is the only seller and nothing has dropped.
+    local suffixRival, isSuffix
+    if link and prices.GetSuffixRival then suffixRival, isSuffix = prices:GetSuffixRival(link) end
+    if isSuffix then
+        rival = suffixRival
+    else
+        rival = PriceOf(itemID, link, "rival")
+    end
     if not rival or rival <= 0 then return nil end
     local net = ns.Profit:NetFromListing(itemID, rival)
     return math.max(0, math.floor(net + 0.5))
@@ -898,7 +937,20 @@ local function Weigh(itemID, recipeID, carried)
     }
 end
 
+--- True when the player ignored this craft on the Profit tab. Asked on
+--- every call, not kept, so ignoring or bringing one back takes hold at
+--- once (a player's report, 2026-12-04: Butler still said to make an
+--- ignored craft).
+local function Ignored(recipeID)
+    local profit = ns.Profit
+    if not (profit and type(profit.IsIgnored) == "function") then return false end
+    local ok, ignored = pcall(profit.IsIgnored, profit, recipeID)
+    return ok and ignored == true
+end
+
 --- The craft that makes one of this item worth the most, or nil.
+--- Crafts ignored on the Profit tab are left out: the next best one
+--- answers, or nil when none is left, so Butler sells the item instead.
 -- Only while Butler's setting is on: Butler asks nothing otherwise.
 function Butler:CraftFor(item, carried, skip)
     local itemID = tonumber(item)
@@ -919,15 +971,15 @@ function Butler:CraftFor(item, carried, skip)
         local best
         if type(skip) ~= "table" then skip = nil end
         for _, recipeID in ipairs(list) do
-          if not (skip and skip[recipeID] ~= nil) then
-            local key = recipeID .. ":" .. itemID .. ":" .. have
-            local weighed = kept.crafts[key]
-            if weighed == nil then
-                weighed = Weigh(itemID, recipeID, have) or false
-                kept.crafts[key] = weighed
+            if not (skip and skip[recipeID] ~= nil) and not Ignored(recipeID) then
+                local key = recipeID .. ":" .. itemID .. ":" .. have
+                local weighed = kept.crafts[key]
+                if weighed == nil then
+                    weighed = Weigh(itemID, recipeID, have) or false
+                    kept.crafts[key] = weighed
+                end
+                if weighed and (not best or weighed.perItem > best.perItem) then best = weighed end
             end
-            if weighed and (not best or weighed.perItem > best.perItem) then best = weighed end
-          end
         end
         if not best then return nil end
         local needs = {}
@@ -942,7 +994,9 @@ end
 --- Who on this account can craft an item, for Butler's restock list
 -- (2026-11-26): { recipeID, name, per, makers = { { key, name, short,
 -- playing } } }, the recipe known by the most of them, or nil. Only this
--- account's own characters (not linked ones). Read only; never raises.
+-- account's own characters (not linked ones), on this realm and side: a
+-- Horde character can't mail an Alliance one what it made (a player's
+-- report, 2026-11-28). Read only; never raises.
 function Butler:MakersOf(item)
     local itemID = tonumber(item)
     if not itemID then return nil end
@@ -951,9 +1005,11 @@ function Butler:MakersOf(item)
         if not (recipes and recipes.GetCharacters) then return nil end
         local records = Characters()
         local byRecipe, best = {}, nil
+        local who = ns.Characters
         for _, character in ipairs(recipes:GetCharacters()) do
             local record = records[character.key]
-            if type(record) == "table" and not character.linkedFrom and type(record.recipes) == "table" then
+            if type(record) == "table" and not character.linkedFrom and type(record.recipes) == "table"
+                and not (who and who.InReach and not who:InReach(character.key)) then
                 for recipeID, recipe in pairs(record.recipes) do
                     if type(recipe) == "table" and recipe.outputItemID == itemID
                         and not (recipes.IsDropped and recipes:IsDropped(recipe, character.key)) then
@@ -1090,6 +1146,20 @@ local function Listed()
     return counts, at
 end
 
+local function SavedProfessions(record)
+    local list = {}
+    for _, profession in ipairs(type(record.professions) == "table" and record.professions or {}) do
+        if type(profession) == "table" and profession.learned ~= false and type(profession.name) == "string" then
+            list[#list + 1] = { name = profession.name, skill = tonumber(profession.skillLevel) or 0 }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.skill ~= b.skill then return a.skill > b.skill end
+        return a.name < b.name
+    end)
+    return list
+end
+
 local function Holdings()
     local list = {}
     local records = Characters()
@@ -1113,6 +1183,9 @@ local function Holdings()
                 playing = character.isCurrent == true
                     or (ns.Characters ~= nil and ns.Characters:IsPlaying(character.key) == true),
                 linked = character.linkedFrom,
+                -- Each learned profession and its skill, as saved, for
+                -- Butler's "Characters That Get Them:" rows (2026-11-27).
+                professions = SavedProfessions(record),
                 bank = Counts(record.bank),
                 mail = Counts(record.mail),
                 bankAt = Stamp(record.bankAt),
@@ -1244,7 +1317,8 @@ end
 
 --- Fill the game's Send Mail page for one of the player's characters.
 -- `name` is a short name (as Advise gives it) or a name typed in Settings;
--- `items` is a list of { itemID, count }. Nothing is sent: the player
+-- `items` is a list of { itemID, count, link }; with a link only that
+-- version goes. Nothing is sent: the player
 -- presses Send. Never raises. Never fills a mail to the character playing
 -- (a player found one, 2026-10-11): that is "false" and why.
 -- @return true when filling started, or false and why; then the name the
@@ -1262,8 +1336,11 @@ function Butler:FillMail(name, items, money)
     for _, item in ipairs(items) do
         local itemID = type(item) == "table" and tonumber(item.itemID)
         local count = type(item) == "table" and tonumber(item.count)
+        -- The version Butler said to mail, by its link (since 2026-11-28).
+        local link = type(item) == "table" and type(item.link) == "string" and item.link ~= ""
+            and item.link or nil
         if itemID and count and count > 0 then
-            list[#list + 1] = { itemID = itemID, count = math.floor(count) }
+            list[#list + 1] = { itemID = itemID, count = math.floor(count), link = link }
         end
     end
     if #list == 0 and not money then return false, L["nothing to mail"] end
@@ -1308,6 +1385,11 @@ local function FromBank()
     for itemID, used in pairs(myUse) do
         local carried = inventory.GetBagCount and inventory:GetBagCount(itemID) or 0
         local banked = inventory.GetBankCount and inventory:GetBankCount(itemID) or 0
+        -- What it keeps on this character still comes out of the bank for
+        -- its own crafts; the keep only stops it leaving (2026-11-29).
+        if ns.KeepHere and ns.KeepHere.ForCrafts then
+            carried, banked = ns.KeepHere:ForCrafts(itemID, carried, banked, 0)
+        end
         local short = used - (myMake[itemID] or 0) - carried
         local take = math.min(short, banked)
         if take > 0 then wants[itemID] = take end
@@ -1322,6 +1404,10 @@ local function FromBank()
                 for _, item in ipairs(step.kind == "mail" and step.forCraft and step.items or {}) do
                     if item.bank then
                         local banked = inventory.GetBankCount and inventory:GetBankCount(item.itemID) or 0
+                        if ns.KeepHere and ns.KeepHere.Spare then
+                            local bags = inventory.GetBagCount and inventory:GetBagCount(item.itemID) or 0
+                            banked = select(2, ns.KeepHere:Spare(item.itemID, bags, banked, 0))
+                        end
                         wants[item.itemID] = math.min(banked, (wants[item.itemID] or 0) + item.bank)
                     end
                 end
@@ -1375,24 +1461,57 @@ end
 -- the leather it holds is a step on its own line (a player logged in on
 -- the holder and the mail step was gone, 2026-10-11); its other records
 -- never do. The key, how many, and for the character playing how many of
--- them are in its bags; or nil.
-local function Holder(records, crafterKey, itemID, Playing, selfKey)
+-- them are in its bags; or nil. Only a character that can mail the
+-- crafter (the same realm and side): an Alliance alt holding more must not
+-- hide the Horde one that can send it (2026-11-27).
+--
+-- `Held(key, itemID)` says how many of a character's own it must keep:
+-- what its own queued crafts use and what it was already asked to mail
+-- for another craft. Only the rest counts, so one character is never
+-- asked to mail the same bars to two crafters, or the bars its own craft
+-- needs (a player was sent around four characters with copper bars they
+-- didn't have, 2026-11-30). And both must have their side on record: a
+-- character whose side was never saved is not one to mail from.
+local function KnownSide(records, a, b)
+    local from, to = records[a], records[b]
+    if type(from) ~= "table" or type(to) ~= "table" then return false end
+    if a == b then return true end
+    local SameText = ns.Characters and ns.Characters.SameText
+    if not SameText then return true end
+    return SameText(from.faction, to.faction) == true
+end
+Butler.KnownSide = KnownSide
+
+local function Holder(records, crafterKey, itemID, Playing, selfKey, Held)
     local bestKey, bestCount = nil, 0
+    local queue = ns.Queue
+    Held = Held or function() return 0 end
     for key, record in pairs(records) do
         if key ~= crafterKey and type(record) == "table" and not record.linkedFrom and not Playing(key)
-            and not Butler.Stale(record) then
+            and not Butler.Stale(record) and KnownSide(records, key, crafterKey)
+            and not (queue and queue.CanMail and not queue:CanMail(key, crafterKey)) then
             local count = 0
             if type(record.inventory) == "table" then count = count + (tonumber(record.inventory[itemID]) or 0) end
             if type(record.bank) == "table" then count = count + (tonumber(record.bank[itemID]) or 0) end
+            -- An old record of the crafter itself is the crafter's own.
+            if not SameCharacter(records, key, crafterKey) then count = math.max(0, count - Held(key, itemID)) end
             if count > bestCount or (count == bestCount and count > 0 and tostring(key) < tostring(bestKey)) then
                 bestKey, bestCount = key, count
             end
         end
     end
     local inventory = ns.Inventory
-    if selfKey and not Playing(crafterKey) and inventory and inventory.GetBagCount then
+    if selfKey and not Playing(crafterKey) and inventory and inventory.GetBagCount
+        and KnownSide(records, selfKey, crafterKey)
+        and not (queue and queue.CanMail and not queue:CanMail(selfKey, crafterKey)) then
         local bags = inventory:GetBagCount(itemID) or 0
         local bank = inventory.GetBankCount and inventory:GetBankCount(itemID) or 0
+        -- What it keeps on this character is never mailed away for a craft.
+        if ns.KeepHere and ns.KeepHere.Spare then bags, bank = ns.KeepHere:Spare(itemID, bags, bank, 0) end
+        -- Its own crafts and what it already mails take the bank first.
+        local held = Held(selfKey, itemID)
+        bags = math.max(0, bags - math.max(0, held - bank))
+        bank = math.max(0, bank - held)
         if bags + bank > 0 and bags + bank >= bestCount then
             return selfKey, bags + bank, bags
         end
@@ -1513,6 +1632,8 @@ local function Jobs()
                 job.steps[#job.steps + 1] = {
                     kind = "craft",
                     slots = slots,
+                    -- Who makes it, so Butler's Take Off Queue finds the row.
+                    crafter = crafter,
                     recipeID = entry.recipeID,
                     itemID = recipe.outputItemID,
                     name = recipe.name,
@@ -1531,6 +1652,15 @@ local function Jobs()
     -- owner, 2026-10-11: a sub-craft whose materials are on hand goes to
     -- the top). An old name-realm record of the crafter itself counts as
     -- the crafter's own.
+    -- What each character must keep: its own crafts' materials, then what
+    -- it was already asked to mail here (Holder's `Held`).
+    local given = {}
+    local function Held(characterKey, itemID)
+        local job = byKey[Playing(characterKey) and selfKey or characterKey]
+        local own = job and job.wants and job.wants[itemID] or 0
+        local sent = given[characterKey] and given[characterKey][itemID] or 0
+        return own + sent
+    end
     local blocked, counted = {}, {}
     for _, job in pairs(byKey) do
         if not counted[job] then
@@ -1548,7 +1678,7 @@ local function Jobs()
         local job, step = item.job, item.step
         local still = {}
         for _, need in ipairs(step.missing) do
-            local holderKey, holderCount, inBags = Holder(records, job.key, need.itemID, Playing, selfKey)
+            local holderKey, holderCount, inBags = Holder(records, job.key, need.itemID, Playing, selfKey, Held)
             if holderKey and SameCharacter(records, holderKey, job.key) then
                 need.count = need.count - holderCount
                 if need.count > 0 then still[#still + 1] = need end
@@ -1557,6 +1687,8 @@ local function Jobs()
                 local holder = holderKey and queue:CanMail(holderKey, job.key) and Job(holderKey)
                 if holder then
                     local count = math.min(holderCount, need.count)
+                    given[holderKey] = given[holderKey] or {}
+                    given[holderKey][need.itemID] = (given[holderKey][need.itemID] or 0) + count
                     need.from = holder.name
                     local to = job.name
                     local letter
@@ -1603,7 +1735,8 @@ local function Jobs()
             end
             if #items > 0 and not Playing(delivery.to) then
                 job.steps[#job.steps + 1] = { kind = "mail", to = to,
-                    items = items, crafts = delivery.crafts == true }
+                    items = items, crafts = delivery.crafts == true,
+                    fromKey = selfKey, toKey = delivery.to }
             end
         end
     end
@@ -1622,11 +1755,13 @@ local function Jobs()
                 for _, toKey in ipairs(targets) do
                     local items = ItemList(owed[toKey])
                     -- Never a mail to itself, under any record of it.
+                    -- And only to one it can mail: the same realm and side.
                     local job = #items > 0 and not SameCharacter(records, fromKey, toKey)
-                        and not (Playing(toKey) and Playing(fromKey)) and Job(fromKey)
+                        and not (Playing(toKey) and Playing(fromKey))
+                        and queue:CanMail(fromKey, toKey) and Job(fromKey)
                     if job then
                         job.steps[#job.steps + 1] = { kind = "mail", to = FullName(toKey),
-                            items = items, crafts = true }
+                            items = items, crafts = true, fromKey = fromKey, toKey = toKey }
                     end
                 end
             end
@@ -1642,7 +1777,7 @@ local function Jobs()
     local function Wait(job, itemID, count, forCraft)
         local pickup = waiting[job]
         if not pickup then
-            pickup = { kind = "pickup", items = {}, byID = {}, forCraft = false }
+            pickup = { kind = "pickup", items = {}, byID = {}, forCraft = false, toKey = job.key }
             waiting[job] = pickup
         end
         local item = pickup.byID[itemID]
@@ -1676,7 +1811,12 @@ local function Jobs()
         for _, toKey in ipairs(keys) do
             for itemID, count in pairs(mail:InFlightItems(toKey)) do
                 local job = count > 0 and Job(toKey)
-                if job then Wait(job, itemID, count, false) end
+                if job then
+                    Wait(job, itemID, count, false)
+                    -- Noted as on its way, so Forget This Mail has a note
+                    -- to drop. Mail already in the mailbox has none.
+                    waiting[job].inFlight = true
+                end
             end
         end
     end
@@ -1701,10 +1841,34 @@ local function Jobs()
         end
     end
 
+    -- Does Clear Their Queue have anything to clear for this character: a
+    -- craft it makes or asked for, or a craft it still owes? A line with
+    -- only a mailbox visit or a cooldown has neither, and the row did
+    -- nothing there (2026-12-04).
+    local function CanClear(key)
+        for _, entry in ipairs(queue:GetAll()) do
+            if type(entry) == "table" and not entry.isDependency
+                and (not queue.InReach or queue:InReach(entry))
+                and (SameCharacter(records, queue:GetCrafter(entry), key)
+                    or SameCharacter(records, entry.owner, key)) then
+                return true
+            end
+        end
+        if mail and mail.GetOwedBy then
+            for characterKey in pairs(records) do
+                if SameCharacter(records, characterKey, key) and next(mail:GetOwedBy(characterKey)) ~= nil then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
     local seen = {}
     for _, job in pairs(byKey) do
         if #job.steps > 0 and not seen[job] then
             seen[job] = true
+            job.canClear = CanClear(job.key)
             list[#list + 1] = job
         end
     end
@@ -1721,6 +1885,306 @@ end
 function Butler:Jobs()
     local ok, list = pcall(Jobs)
     if ok then return list end
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- Clearing a job at its source (Butler's job menu, 2026-12-03)
+--------------------------------------------------------------------------------
+-- Each answers true and a name for the chat line, or false and why
+-- ("unknown", "nothing", "error"), and never raises. The keys come from
+-- the steps Jobs gave (`crafter`, `fromKey`, `toKey`) or a job's `key`.
+
+-- A character key from a key or a full name.
+local function KeyFor(who)
+    if type(who) ~= "string" or who == "" then return nil end
+    local records = Characters()
+    if records[who] then return who end
+    local wanted = who:lower()
+    for candidate in pairs(records) do
+        if FullName(candidate):lower() == wanted then return candidate end
+    end
+    return nil
+end
+
+local function Changed()
+    if ns.Queue and ns.Queue.Notify then ns.Queue:Notify() end
+end
+
+--- Take Off Queue: one character's craft.
+-- @return true and the craft names joined, or false and why
+function Butler:Unqueue(recipeID, crafter)
+    local ok, done, name = pcall(function()
+        local queue = ns.Queue
+        recipeID = tonumber(recipeID)
+        if not (queue and queue.Unqueue and recipeID) then return false, "unknown" end
+        local names = queue:Unqueue(recipeID, KeyFor(crafter) or crafter)
+        if #names == 0 then return false, "nothing" end
+        return true, table.concat(names, ", ")
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--- Forget This Mail: what one character made for another and still owes.
+-- @param items list of { itemID }
+-- @return true and the full name it was owed to, or false and why
+function Butler:ForgetOwed(fromKey, toKey, items)
+    local ok, done, name = pcall(function()
+        local mail = ns.QueueMail
+        local from, to = KeyFor(fromKey), KeyFor(toKey)
+        if not (mail and mail.ForgetOwed and from and to and type(items) == "table") then return false, "unknown" end
+        if not mail:ForgetOwed(from, to, items) then return false, "nothing" end
+        Changed()
+        return true, FullName(to)
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--- Forget This Mail on a mailbox visit: mail noted as on its way.
+-- @param items list of { itemID }
+-- @return true and the full name, or false and why
+function Butler:ForgetInFlight(toKey, items)
+    local ok, done, name = pcall(function()
+        local mail = ns.QueueMail
+        local to = KeyFor(toKey)
+        if not (mail and mail.ForgetInFlight and to and type(items) == "table") then return false, "unknown" end
+        if not mail:ForgetInFlight(to, items) then return false, "nothing" end
+        Changed()
+        return true, FullName(to)
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--- Clear Their Queue: every craft a character makes or asked for, and what
+--- it still owes in the mail.
+-- @return true and the full name, or false and why
+function Butler:ClearQueueFor(who)
+    local ok, done, name = pcall(function()
+        local queue, mail = ns.Queue, ns.QueueMail
+        local key = KeyFor(who)
+        if not (queue and queue.ClearFor and key) then return false, "unknown" end
+        local crafts = queue:ClearFor(key)
+        local owed = mail and mail.ForgetOwedBy and mail:ForgetOwedBy(key)
+        if crafts == 0 and not owed then return false, "nothing" end
+        Changed()
+        return true, FullName(key)
+    end)
+    if ok then return done, name end
+    return false, "error"
+end
+
+--------------------------------------------------------------------------------
+-- One piece of gear an alt makes, for Equipment's Who Makes It steps
+--------------------------------------------------------------------------------
+
+-- Equipment's Find Upgrades sheet shows the trip a crafted upgrade takes
+-- from the queue to the bags of the character playing (a player asked,
+-- the owner said build it, 2026-12-03): queued, its materials mailed to
+-- the crafter, made, mailed back. Read only, from what Jobs and QueueMail
+-- already work out. Only alts on this realm and side, on this account,
+-- never one left out in Butler ("Characters That Get Them:"), never gear
+-- that binds on pickup.
+--
+--   _G.BlackthornesTS.Queue:TripFor(itemID, recipeID)  -- a table, or nil
+--
+-- { itemID, recipeID, stage, crafter (key), crafterName (full name),
+--   skill, mine, unread, ready, inMail, mats, sent, short }:
+--   stage    "before" (not queued), "queued", "made" (made, not yet
+--            mailed back) or "mailed" (on its way, or in your mailbox)
+--   skill    the crafter's skill in that profession, when on record
+--   mine     true when the character playing makes it itself
+--   unread   true when no character's recipe has been read yet
+--   ready    queued and the crafter holds every material
+--   inMail   it sits in the mailbox of the character playing
+--   mats     { { from (full name), itemID, count } }: materials another
+--            character still has to mail the crafter
+--   sent     { { from (full name), itemID, count } }: materials mailed to
+--            the crafter, not yet seen arrive
+--   short    { { itemID, count } }: materials nobody has
+local function Trip(itemID, recipeID)
+    itemID, recipeID = tonumber(itemID), tonumber(recipeID)
+    local queue, mail, inventory = ns.Queue, ns.QueueMail, ns.Inventory
+    local selfKey = SelfKey()
+    if not (itemID and selfKey and queue and queue.GetAll and queue.GetCrafter and ns.Recipes) then return nil end
+    -- Bound when picked up: an alt can never mail it.
+    if ns.Util and ns.Util.IsBoundOnPickup and ns.Util.IsBoundOnPickup(itemID) == true then return nil end
+
+    local records = Characters()
+    local function Playing(characterKey)
+        return characterKey == selfKey
+            or (mail and mail.IsPlaying and mail:IsPlaying(characterKey) == true)
+    end
+    local keeps = ns.SisterKeeps
+    local leaveOut = keeps and keeps.Ask and keeps.Ask("BlackthornesButler", "Verdicts", "AltsLeftOut")
+    if type(leaveOut) ~= "table" then leaveOut = {} end
+    -- An alt this one trades mail with: this account, realm and side.
+    local function Alt(characterKey)
+        local record = records[characterKey]
+        return type(record) == "table" and not record.linkedFrom and not Playing(characterKey)
+            and not leaveOut[characterKey] and queue:CanMail(characterKey, selfKey)
+            and KnownSide(records, characterKey, selfKey)
+    end
+    local function Sorted(map)
+        local keys = {}
+        for key in pairs(type(map) == "table" and map or {}) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        return keys
+    end
+    local trip = { itemID = itemID, recipeID = recipeID, mats = {}, sent = {}, short = {} }
+    local function Crafter(characterKey)
+        trip.crafter, trip.crafterName = characterKey, FullName(characterKey)
+    end
+
+    -- Mailed back: on its way, or in the mailbox.
+    if mail and mail.InFlightFrom then
+        local senders = mail:InFlightFrom(selfKey, itemID)
+        for _, fromKey in ipairs(Sorted(senders)) do
+            if (tonumber(senders[fromKey]) or 0) > 0 and Alt(fromKey) then
+                Crafter(fromKey)
+                trip.stage = "mailed"
+                return trip
+            end
+        end
+    end
+    if inventory and inventory.GetMailCount and (tonumber(inventory:GetMailCount(itemID)) or 0) > 0 then
+        trip.stage, trip.inMail = "mailed", true
+        return trip
+    end
+
+    -- Made for the character playing, not yet mailed.
+    if mail and mail.GetOwedBy then
+        for _, fromKey in ipairs(Sorted(records)) do
+            if Alt(fromKey) then
+                for toKey, items in pairs(mail:GetOwedBy(fromKey)) do
+                    if (toKey == selfKey or SameCharacter(records, toKey, selfKey))
+                        and type(items) == "table" and (tonumber(items[itemID]) or 0) > 0 then
+                        Crafter(fromKey)
+                        trip.stage = "made"
+                        return trip
+                    end
+                end
+            end
+        end
+    end
+
+    -- In the queue, as the character playing queued it.
+    local entry
+    for _, queued in ipairs(queue:GetAll()) do
+        if type(queued) == "table" and not queued.isDependency and (tonumber(queued.quantity) or 0) > 0
+            and (not queued.owner or Playing(queued.owner)) then
+            local recipe = ns.Recipes:GetAny(queued.recipeID)
+            if (recipeID and queued.recipeID == recipeID) or (recipe and recipe.outputItemID == itemID) then
+                entry = queued
+                break
+            end
+        end
+    end
+    recipeID = entry and entry.recipeID or recipeID
+    trip.recipeID = recipeID
+    local recipe = recipeID and ns.Recipes:GetAny(recipeID)
+    local crafter = recipe and queue:GetCrafter(entry or { recipeID = recipeID, quantity = 1, owner = selfKey })
+    if not recipe then
+        trip.stage, trip.unread = "before", true
+        return trip
+    end
+    -- Read, but nobody this one can mail knows it (the other side, say).
+    if not (crafter and queue.Knows and queue:Knows(crafter, recipeID)) then return nil end
+    if Playing(crafter) then
+        trip.mine = true
+        trip.stage = entry and "queued" or "before"
+        return trip
+    end
+    if not Alt(crafter) then return nil end
+    Crafter(crafter)
+    -- The crafter's skill in the profession that makes it, when on record.
+    local english = ns.Recipes.SKILL_LINE_PROFESSIONS and ns.Recipes.SKILL_LINE_PROFESSIONS[recipe.skillLineID]
+    for _, profession in ipairs(type(records[crafter].professions) == "table" and records[crafter].professions or {}) do
+        if type(profession) == "table" and english and ns.Recipes.EnglishProfessionName
+            and ns.Recipes.EnglishProfessionName(profession) == english then
+            trip.skill = tonumber(profession.skillLevel)
+        end
+    end
+    local crafts = entry and tonumber(entry.quantity) or 1
+
+    -- Materials on their way to the crafter, by who sent them.
+    for _, reagent in ipairs(recipe.reagents or {}) do
+        local senders = mail and mail.InFlightFrom and mail:InFlightFrom(crafter, reagent.itemID) or {}
+        for _, fromKey in ipairs(Sorted(senders)) do
+            local count = tonumber(senders[fromKey]) or 0
+            if count > 0 then
+                trip.sent[#trip.sent + 1] = { from = FullName(fromKey), itemID = reagent.itemID, count = count }
+            end
+        end
+    end
+
+    if entry then
+        trip.stage = "queued"
+        trip.ready = true
+        local jobs = Jobs()
+        local step
+        for _, job in ipairs(jobs) do
+            if job.key == crafter or SameCharacter(records, job.key, crafter) then
+                for _, other in ipairs(job.steps) do
+                    if other.kind == "craft" and other.recipeID == recipeID then step = other end
+                end
+            end
+        end
+        if step then
+            trip.ready = step.ready == true
+            for _, need in ipairs(step.missing or {}) do
+                local count = need.count
+                if need.from then
+                    -- As many as the holder's letter carries.
+                    for _, job in ipairs(jobs) do
+                        if job.name == need.from then
+                            for _, letter in ipairs(job.steps) do
+                                if letter.kind == "mail" and letter.forCraft and letter.to == trip.crafterName then
+                                    for _, item in ipairs(letter.items or {}) do
+                                        if item.itemID == need.itemID then count = math.min(count, item.count) end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    trip.mats[#trip.mats + 1] = { from = need.from, itemID = need.itemID, count = count }
+                else
+                    trip.short[#trip.short + 1] = { itemID = need.itemID, count = count }
+                end
+            end
+        end
+        return trip
+    end
+
+    -- Not queued yet: who would mail what.
+    trip.stage = "before"
+    for _, reagent in ipairs(recipe.reagents or {}) do
+        local want = (tonumber(reagent.quantity) or 0) * crafts
+        local need = want - (queue:HeldBy(crafter, reagent.itemID) or 0)
+        if need > 0 then
+            local holderKey, holderCount = Holder(records, crafter, reagent.itemID, Playing, selfKey, nil)
+            if holderKey and not leaveOut[holderKey] and not SameCharacter(records, holderKey, crafter) then
+                trip.mats[#trip.mats + 1] = { from = FullName(holderKey), itemID = reagent.itemID,
+                    count = math.min(need, holderCount) }
+                if holderCount < need then
+                    trip.short[#trip.short + 1] = { itemID = reagent.itemID, count = need - holderCount }
+                end
+            else
+                trip.short[#trip.short + 1] = { itemID = reagent.itemID, count = need }
+            end
+        end
+    end
+    return trip
+end
+
+--- The trip one crafted piece of gear takes from an alt to the character
+--- playing (Equipment's Who Makes It steps, 2026-12-03). Never raises,
+--- writes nothing; nil when there is none to show or on any error.
+function Butler:TripFor(itemID, recipeID)
+    local ok, trip = pcall(Trip, itemID, recipeID)
+    if ok and type(trip) == "table" then return trip end
     return nil
 end
 
@@ -1833,7 +2297,8 @@ end
 local function LearnCost()
     local book, skillUp = ns.RecipeBook, ns.SkillUp
     if not (book and skillUp and book.GetAll and skillUp.ReadSkillLevels) then return nil end
-    local key = (SelfKey() or "?") .. ":" .. RecipesStamp()
+    local key = (SelfKey() or "?") .. ":" .. RecipesStamp() .. ":"
+        .. tostring(ns.LearnNext and ns.LearnNext.specialtyVersion or 0)
     if learnCost and learnCostKey == key and Now() - (learnCostAt or 0) < LEARN_COST_SECONDS then
         return learnCost
     end
@@ -1854,8 +2319,12 @@ local function LearnCost()
     for _, record in pairs(records) do
         local line = classic(record.skillLineID)
         local skill, needs = skills[line], record.skill
+        -- Never a recipe for another specialty, nor one only another
+        -- specialty's trainer teaches (2026-12-02).
         if skill and knowsSome[line] and needs and needs <= skill and record.trainerCost
-            and not record.starter and not book:KnowsIt(record) then
+            and not record.starter and not book:KnowsIt(record)
+            and not (LearnNext and LearnNext.WrongSpecialty and LearnNext.WrongSpecialty(record))
+            and not (LearnNext and LearnNext.Place and not LearnNext:Place(record)) then
             local tier = LearnNext and LearnNext.Tier and LearnNext.Tier(record, skill) or "unknown"
             if tier == "unknown" and LearnNext and skill >= needs + (LearnNext.UNKNOWN_GREY or 75) then
                 tier = "trivial"
@@ -2201,6 +2670,53 @@ function Butler:LevelUpMaterials()
     local copy = {}
     for itemID, name in pairs(answer) do copy[itemID] = name end
     return copy
+end
+
+--------------------------------------------------------------------------------
+-- The alts' level-up materials and recipes, for Butler (2026-11-27)
+--------------------------------------------------------------------------------
+
+--- What the alts' roads to 300 still need, each item to one alt: { [itemID]
+--- = { to, count, profession } }. nil while it is worked out or on any
+--- error. Never raises, writes nothing; a fresh table each time.
+function Butler:AltLevelUp()
+    local alts = ns.AltLevelUp
+    if not (alts and alts.Needs) then return nil end
+    local ok, needs = pcall(alts.Needs, alts)
+    if not (ok and type(needs) == "table") then return nil end
+    local copy = {}
+    for itemID, need in pairs(needs) do
+        if type(need.to) == "string" and (need.count or 0) > 0 then
+            copy[itemID] = { to = need.to, count = need.count, profession = need.profession }
+        end
+    end
+    return copy
+end
+
+--- The alt to mail a recipe item to: { to, profession, skill, has, now },
+--- or nil. Never raises, writes nothing.
+function Butler:RecipeFor(itemID)
+    itemID = tonumber(itemID)
+    if not itemID then return nil end
+    local ok, answer = pcall(function()
+        local book, alts = ns.RecipeBook, ns.AltLevelUp
+        if not (book and alts) then return nil end
+        local record = book:ForItem(itemID)
+        if not record then return nil end
+        -- Someone on the account knows it: it stays free to sell.
+        if #book:WhoKnows(record) > 0 then return nil end
+        if alts:PlayingCanLearn(record) then return nil end
+        for _, alt in ipairs(alts:CanLearn(record)) do
+            local holder = { key = alt.key, record = ns.db.characters[alt.key] }
+            if holder.record and alts.Has(holder, itemID) == 0 then
+                return { to = alt.name, profession = alt.profession, skill = tonumber(record.skill) or 0,
+                    has = alt.skill, now = not alt.short }
+            end
+        end
+        return nil
+    end)
+    if ok and type(answer) == "table" then return answer end
+    return nil
 end
 
 --------------------------------------------------------------------------------

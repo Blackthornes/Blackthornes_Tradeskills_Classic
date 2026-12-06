@@ -134,6 +134,26 @@ function QueueMail:InFlightItems(characterKey)
     return items
 end
 
+--- Who mailed a character an item not yet seen arrive: { [fromKey] =
+--- count }. Read only (Equipment's Who Makes It steps, 2026-12-03, through
+--- Butler:TripFor). A record from before senders were kept has no name and
+--- is left out.
+function QueueMail:InFlightFrom(characterKey, itemID)
+    local store = Store()
+    local list = store and store.sent[characterKey]
+    local senders = {}
+    if type(list) ~= "table" then return senders end
+
+    local record = CharacterRecord(characterKey)
+    for _, sent in ipairs(list) do
+        if type(sent) == "table" and sent.itemID == itemID and sent.from
+            and StillComing(sent, record) then
+            senders[sent.from] = (senders[sent.from] or 0) + (sent.count or 0)
+        end
+    end
+    return senders
+end
+
 --- Forget what has arrived or is too old to matter.
 function QueueMail:Prune()
     local store = Store()
@@ -205,6 +225,145 @@ function QueueMail:NoteSent(toKey, items)
             end
         end
     end
+end
+
+-- Are two saved keys the same character? Characters:Same, the one test.
+local function Same(a, b)
+    if a == nil or b == nil then return false end
+    if a == b then return true end
+    local characters = ns.Characters
+    if not (characters and characters.Same) then return false end
+    local ok, same = pcall(characters.Same, characters, a, b)
+    return ok and same == true
+end
+
+-- Drops empty tables left in `owed` once their last item goes.
+local function TidyOwed(store)
+    for fromKey, mine in pairs(store.owed) do
+        if type(mine) == "table" then
+            for toKey, theirs in pairs(mine) do
+                if type(theirs) ~= "table" or next(theirs) == nil then mine[toKey] = nil end
+            end
+        end
+        if type(mine) ~= "table" or next(mine) == nil then store.owed[fromKey] = nil end
+    end
+end
+
+--- What the character playing owes, held to what it still owns (bags, bank
+--- and mailbox). A craft made for someone and then sold, used, traded or
+--- deleted stayed owed for good, and Butler kept asking for the mail (a
+--- player's report, 2026-12-03). Only the items in `changed` are looked
+--- at: Inventory calls this when a bag read moved them, so a count the
+--- game has not read yet never wipes anything.
+-- @param changed { [itemID] = true }
+-- @return true when anything owed went down
+function QueueMail:TrimOwed(changed)
+    local store = Store()
+    local selfKey = SelfKey()
+    local inventory = ns.Inventory
+    if not (store and selfKey and type(changed) == "table" and inventory and inventory.GetOwnedCount) then
+        return false
+    end
+    local mine = store.owed[selfKey]
+    if type(mine) ~= "table" then return false end
+
+    local targets = {}
+    for toKey in pairs(mine) do targets[#targets + 1] = toKey end
+    table.sort(targets, function(a, b) return tostring(a) < tostring(b) end)
+
+    local left, trimmed = {}, false
+    for _, toKey in ipairs(targets) do
+        local theirs = mine[toKey]
+        if type(theirs) == "table" then
+            for itemID, count in pairs(theirs) do
+                if changed[itemID] and type(count) == "number" then
+                    if left[itemID] == nil then
+                        local ok, owned = pcall(inventory.GetOwnedCount, inventory, itemID)
+                        left[itemID] = ok and tonumber(owned) or count
+                    end
+                    local keep = math.min(count, left[itemID])
+                    left[itemID] = left[itemID] - keep
+                    if keep < count then
+                        theirs[itemID] = keep > 0 and keep or nil
+                        trimmed = true
+                    end
+                end
+            end
+        end
+    end
+    if trimmed then TidyOwed(store) end
+    return trimmed
+end
+
+--- Forget that one character owes another these items (Butler's Forget
+--- This Mail, 2026-12-03). Every record of either character counts.
+-- @param items list of { itemID }
+-- @return true when anything was forgotten
+function QueueMail:ForgetOwed(fromKey, toKey, items)
+    local store = Store()
+    if not (store and fromKey and toKey and type(items) == "table") then return false end
+    local gone = false
+    for ownerKey, mine in pairs(store.owed) do
+        if type(mine) == "table" and Same(ownerKey, fromKey) then
+            for forKey, theirs in pairs(mine) do
+                if type(theirs) == "table" and Same(forKey, toKey) then
+                    for _, item in ipairs(items) do
+                        local itemID = type(item) == "table" and item.itemID or item
+                        if theirs[itemID] then
+                            theirs[itemID] = nil
+                            gone = true
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if gone then TidyOwed(store) end
+    return gone
+end
+
+--- Forget everything a character owes anyone (Butler's Clear Their Queue).
+-- @return true when anything was forgotten
+function QueueMail:ForgetOwedBy(fromKey)
+    local store = Store()
+    if not (store and fromKey) then return false end
+    local gone = false
+    for ownerKey in pairs(store.owed) do
+        if Same(ownerKey, fromKey) then
+            store.owed[ownerKey] = nil
+            gone = true
+        end
+    end
+    return gone
+end
+
+--- Forget that these items are on their way to a character (Butler's
+--- Forget This Mail on a mailbox visit, 2026-12-03).
+-- @param items list of { itemID }
+-- @return true when anything was forgotten
+function QueueMail:ForgetInFlight(toKey, items)
+    local store = Store()
+    if not (store and toKey and type(items) == "table") then return false end
+    local drop = {}
+    for _, item in ipairs(items) do
+        local itemID = type(item) == "table" and item.itemID or item
+        if itemID then drop[itemID] = true end
+    end
+    local gone = false
+    for characterKey, list in pairs(store.sent) do
+        if type(list) == "table" and Same(characterKey, toKey) then
+            local kept = {}
+            for _, sent in ipairs(list) do
+                if type(sent) == "table" and drop[sent.itemID] then
+                    gone = true
+                else
+                    kept[#kept + 1] = sent
+                end
+            end
+            store.sent[characterKey] = #kept > 0 and kept or nil
+        end
+    end
+    return gone
 end
 
 --------------------------------------------------------------------------------
@@ -315,9 +474,13 @@ function QueueMail:GetDeliveries()
     local function Spare(itemID)
         if spare[itemID] == nil then
             local bags = ns.Inventory:GetBagCount(itemID)
+            local bank = ns.Inventory:GetBankCount(itemID)
+            -- What you keep on this character never goes (Logic/KeepHere.lua).
+            if ns.KeepHere and ns.KeepHere.Spare then
+                bags, bank = ns.KeepHere:Spare(itemID, bags, bank, 0)
+            end
             -- Your own crafts come first, and use the bank before the bags.
-            local own = math.max(0, (myUse[itemID] or 0) - (myMake[itemID] or 0)
-                - ns.Inventory:GetBankCount(itemID))
+            local own = math.max(0, (myUse[itemID] or 0) - (myMake[itemID] or 0) - bank)
             spare[itemID] = math.max(0, bags - own)
         end
         return spare[itemID]
@@ -831,10 +994,29 @@ local function AttachedCount(slot)
     return copied and n or nil
 end
 
+--- Of the stacks of one item, the ones that are `link`: two versions of
+--- one item ("of the Monkey" kept, "of the Bear" to mail) share an item ID,
+--- and Butler's mail took the kept one (found 2026-11-28). A link the bags
+--- no longer hold still matches when only one version is there; with two,
+--- none. Butler's Logic/MailFill.lua has the same.
+function QueueMail.OnlyLink(stacks, link)
+    if type(link) ~= "string" or link == "" then return stacks end
+    local same, links, kinds = {}, {}, 0
+    for _, stack in ipairs(stacks) do
+        if stack.link == link then same[#same + 1] = stack end
+        local seen = stack.link or ""
+        if not links[seen] then links[seen] = true kinds = kinds + 1 end
+    end
+    if #same > 0 then return same end
+    if kinds == 1 then return stacks end
+    return {}
+end
+
 --- The bag stacks to take for `count` of an item: whole stacks first, the
 --- biggest first, and one split for the rest.
+-- With `link`, only that version of the item (QueueMail.OnlyLink).
 -- @return list of { bag, slot, count, split }
-function QueueMail:PlanStacks(itemID, count, taken)
+function QueueMail:PlanStacks(itemID, count, taken, link)
     local stacks = {}
     local bags = ns.Inventory.GetCarriedBags and ns.Inventory:GetCarriedBags() or {}
 
@@ -845,10 +1027,13 @@ function QueueMail:PlanStacks(itemID, count, taken)
             local key = bag .. ":" .. slot
             if ok and type(info) == "table" and info.itemID == itemID
                 and not info.isBound and not info.isLocked and not taken[key] then
-                stacks[#stacks + 1] = { bag = bag, slot = slot, size = info.stackCount or 1, key = key }
+                local slotLink = type(info.hyperlink) == "string" and info.hyperlink or nil
+                stacks[#stacks + 1] = { bag = bag, slot = slot, size = info.stackCount or 1, key = key,
+                    link = slotLink }
             end
         end
     end
+    stacks = QueueMail.OnlyLink(stacks, link)
 
     table.sort(stacks, function(a, b)
         if a.size ~= b.size then return a.size > b.size end
@@ -916,6 +1101,39 @@ function QueueMail.PutMoney(copper)
     return true
 end
 
+--- Is the game's controller mode on? Read inside a pcall.
+function QueueMail.GamepadUIOn()
+    local util = rawget(_G, "InputUtil")
+    if type(util) ~= "table" or type(util.IsGamepadUIEnabled) ~= "function" then return false end
+    local ok, on = pcall(util.IsGamepadUIEnabled)
+    return ok and on and true or false
+end
+
+--- Make sure the Send Mail tab is the one showing.
+--
+-- With a controller, the tab's own click handler also hands the controller's
+-- window focus to the mail. Run from our code, that left the game's
+-- controller bar unable to call SetPreferredGamepadInteractTarget once the
+-- mailbox closed: jump and interact stopped until a /reload (a player's
+-- report, 2026-12-05). So the tab is never clicked for the player when it
+-- is already showing, and never at all with a controller: then the player
+-- opens the Send Mail tab and tries again.
+-- @return true, or false and why
+function QueueMail.OpenSendTab()
+    local send = _G.SendMailFrame
+    if send and send.IsShown then
+        local ok, shown = pcall(send.IsShown, send)
+        if ok and shown then return true end
+    end
+    if QueueMail.GamepadUIOn() then return false, L["open the Send Mail tab first"] end
+    if _G.MailFrameTab2 and _G.MailFrameTab_OnClick then
+        Call(_G.MailFrameTab_OnClick, _G.MailFrameTab2, 2)
+    elseif _G.MailFrameTab2 and _G.MailFrameTab2.Click then
+        Call(_G.MailFrameTab2.Click, _G.MailFrameTab2)
+    end
+    return true
+end
+
 --- Open the Send Mail page and fill it in for one delivery.
 --
 -- `delivery.money`, copper, goes in the gold boxes first (Butler's gold
@@ -940,12 +1158,8 @@ function QueueMail:Fill(delivery, onDone)
     local nameBox = _G.SendMailNameEditBox
     if not nameBox then return false, L["the mailbox is not open"] end
 
-    -- The Send Mail tab. Its own click handler where the client has it.
-    if _G.MailFrameTab2 and _G.MailFrameTab_OnClick then
-        Call(_G.MailFrameTab_OnClick, _G.MailFrameTab2, 2)
-    elseif _G.MailFrameTab2 and _G.MailFrameTab2.Click then
-        Call(_G.MailFrameTab2.Click, _G.MailFrameTab2)
-    end
+    local onSendTab, whyNot = QueueMail.OpenSendTab()
+    if not onSendTab then return false, whyNot end
 
     local name = delivery.recipient
         or (delivery.to and QueueMail.MailName(CharacterRecord(delivery.to)))
@@ -968,7 +1182,7 @@ function QueueMail:Fill(delivery, onDone)
 
     local steps, taken = {}, {}
     for _, item in ipairs(delivery.items or {}) do
-        for _, step in ipairs(self:PlanStacks(item.itemID, item.count, taken)) do
+        for _, step in ipairs(self:PlanStacks(item.itemID, item.count, taken, item.link)) do
             step.itemID = item.itemID
             steps[#steps + 1] = step
         end

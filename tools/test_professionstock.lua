@@ -108,6 +108,31 @@ ns.db.characters.bob.recipes[4] = { recipeID = 4, outputItemID = 400, skillLineI
 ns.db.characters.bob.recipesCachedAt = 2
 check("a newly read recipe joins its profession", A:GetLimit(400) == 5)
 
+-- Cooking and First Aid windows on Forever hand their recipes the second
+-- skill lines 2939 and 2942. A player who had only those found no Cooking
+-- under Your Lists, so could not give it a number (Discord, 2026-12-05).
+local STEAK, BANDAGE = 500, 600
+ns.db.characters.cook = { recipesCachedAt = 1, recipes = {
+    [5] = { recipeID = 5, outputItemID = STEAK, skillLineID = 2939 },
+    [6] = { recipeID = 6, outputItemID = BANDAGE, skillLineID = 2942 },
+} }
+local hasCooking = false
+for _, name in ipairs(A:StockProfessions()) do if name == "Cooking" then hasCooking = true end end
+check("Cooking from its second skill line is listed", hasCooking)
+check("a Cooking item knows its profession", A:ProfessionOf(STEAK) == "Cooking")
+check("a First Aid item from its second line knows its profession", A:ProfessionOf(BANDAGE) == "First Aid")
+A:SetProfessionLimit("Cooking", 4)
+check("Cooking's number holds its food", A:GetLimit(STEAK) == 4)
+A:SetProfessionLimit("Cooking", nil)
+
+-- Every skill line the game hands a recipe maps to a profession, so no
+-- profession can drop out of a list built from recipes again.
+for _, pair in ipairs(ns.Recipes.SECONDARY_LINES) do
+    for _, line in ipairs(pair) do
+        check("skill line " .. line .. " has a profession name", ns.Recipes.SKILL_LINE_PROFESSIONS[line] ~= nil)
+    end
+end
+
 -- Saved data is never renamed: the item numbers stay where they were.
 check("item numbers stay in postLimits", ns.db.postLimits[POTION] == nil and type(ns.db.postLimits) == "table")
 check("profession numbers saved by English name",

@@ -3,7 +3,7 @@
 Where this Classic Era copy stands against Forever Tradeskills
 (`Blackthornes/Blackthornes_Tradeskills`). Forever is only ever read from here.
 
-Last Forever commit copied over: `665d9ff` (Forever main, 2026-11-22).
+Last Forever commit copied over: `ed12f29` (Forever main, 2026-12-05).
 The first copy was made from `94517cf` (Forever main, the merge of its
 PR #964, 2026-10-24). This copy was made from it with its history on
 2026-10-24.
@@ -157,6 +157,56 @@ Copied over since, one at a time:
   How This Profit Adds Up pane left out before; and `9ddf33b` and `f964029`
   (Butler's Level Up materials and recipes for alts), which Butler Classic
   does not ask for yet.
+
+- Forever catch-up of 2026-12-06 (Forever main up to `91c6c43`): Road to
+  300's fixes (no recipe before its skill, no transmutes, quest recipes,
+  drops, where the road stops, another specialty's trainer never), every
+  material in the Recipes to Learn pane, Butler's materials and recipes for
+  alts and his job fixes (no materials asked twice, clear a job at its
+  source, Craft rows skip ignored crafts, Fill Mail takes the named
+  version), the craft queue kept to this realm and side, Shift-click + to
+  queue what the bags make, Keep on This Character holding the bank too,
+  Vendor Price For:, List At:, Undercut By for drops, Show Waiting, the Sell
+  list never above your own cheapest listing and holding what Butler keeps,
+  Keep Kept Items Out of Crafts, kept items counting for your own crafts,
+  Bought and Broken on the Disenchanting tab, the price graph reaching back
+  over the days scanned, a random green priced from its own suffix (Era
+  links), Craft Next following Road to 300, Learn Next shown over a few
+  frames, list first with your own price, Worth More As on tooltips and
+  weighed against the listing price, a queued craft's click showing only
+  its materials, Buy Materials buying what the auction house sells for less,
+  smelting ore for bars, Bind on Pickup crafts never priced at the auction
+  house with the new Bind on Pickup switch, each listing's deposit on the
+  Sell list, profit numbers green or red, the item ID handed to Farmer with
+  a goal, realms saved as "?" fixed, and the less-CPU fixes that fit Era.
+  Newest taken: `ed12f29`. Not taken:
+  - #1518 already in Classic
+  - #1542 Classic has its own List It box for one stack
+  - #1573 the craft pane's round button: Classic's pane has no round button
+  - #1578 builds on Forever's C_AuctionHouse sell-info answer (steady), not in Era
+  - #1580 wait wording on Forever's Sell list rows; Era's held rows and vendor check differ
+  - #1648 builds on Forever's sold log and uncounted Other sales in Profit by method (not in Era)
+  - #1523 suffix price history, Classic graph has no suffix history
+  - #1535 item's own Most I'll Pay rides on Snipe's list boxes and C_AuctionHouse buy box, not on Era
+  - #1548 (part): Forever's drop-only trainer recipes left out; Era's trainers teach them. Undercity pin fix taken.
+  - #1552 Quick List rides on Forever's in-drawer confirm; Era posts through the auction slot and its own box
+  - #1551 second yes for a listing is C_AuctionHouse only, not Era
+  - #1553 (part): name from the bag link taken; Forever's late-name row redraw left out (no RedoRow/KeepSteady on Era)
+  - #1585 (part): realm share and after-scan disenchant message over frames left out; both build on Forever's earlier over-frames work Era did not take
+  - #1589 camp stations and rods come from Forever's recipe tables (Data/ForeverRecipes.lua), which Era doesn't load
+  - #1605 Still listing message builds on Forever's earlier StillListing and PassOver work, which Era does not have
+  - #1613 (part): the vendor lookup speed-up is for RecipeSellers, which came with Forever's trade camp recipes and is not in Era; the kept recipe list came over
+  - #1617 the auto scan's quick scan (quickOnly) is Forever's own; Era scans through its older auction house
+  - #1621 listing from a locked copy in the game's Sell slot is Forever's auction house path, which Era does not have
+  - #1624 lesser transmutes with their own hour wait are Forever's; Era has none, and it builds on Forever's Cooldowns.Counts
+  - #1635 opening a profession window without a hitch builds on Forever's one window Crafting tab and dock tabs, which Era doesn't have.
+  - #1637 (part): Sells In pairing is for Forever's daily price list; the Weaponsmith Recipes to Learn fix came over.
+  - #1672 Goblin Gold's Goal and Left under the bar builds on Forever's newer bar layout, which Classic doesn't have; a new look needs its own mockup.
+  - #1686 bringing the main window forward after the one window builds on Forever's window swap (test_swapwindows), which Classic doesn't have.
+  - #1694, #1697 (changelogs and Forever's vendor spots), #1695 (the shared
+    arrow file, synced by hand across all five), #1696, #1699 and #1701
+    (Polestar and Keep On Hand, which Era doesn't have), #1698 (Forever's
+    notes).
 
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.

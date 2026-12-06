@@ -106,6 +106,36 @@ RoadPlan.RANKS = {
     },
 }
 
+-- Recipes a quest teaches (the owner said build it, 2026-12-01): no trainer
+-- or vendor has them, so the road offers them the way it offers the
+-- Cooking and First Aid Artisan quests. [recipeID] = { level, quest =
+-- { questID, title }, hand = { itemID, count } }. Derotain Mudsipper in
+-- Gadgetzan gives the Imperial Plate plans for Thorium Bars once "A Blue
+-- Light Bargain" is done; with them Blacksmithing goes past 260 without a
+-- specialty. The quests are in the Forever client's game tables (build
+-- 71139); the spot is Classic's until a spot the game saw (VendorPins)
+-- takes over. The bars count as the plan's price.
+local DEROTAIN = { "Derotain Mudsipper", "Tanaris", 51.6, 28.7 }
+RoadPlan.QUEST_FIRST = { 7652, "A Blue Light Bargain" }
+RoadPlan.QUEST_RECIPES = {
+    [16647] = { level = 50, quest = { 7653, "Imperial Plate Belt" }, hand = { 12359, 20 } },
+    [16649] = { level = 50, quest = { 7655, "Imperial Plate Bracer" }, hand = { 12359, 20 } },
+    [16657] = { level = 50, quest = { 7654, "Imperial Plate Boots" }, hand = { 12359, 40 } },
+    [16730] = { level = 50, quest = { 7658, "Imperial Plate Leggings" }, hand = { 12359, 60 } },
+}
+
+--- The quest chain that teaches a recipe, as a rank's `how`, or nil.
+function RoadPlan.QuestHow(recipeID)
+    local row = RoadPlan.QUEST_RECIPES[recipeID]
+    if not row then return nil end
+    local first, quest = RoadPlan.QUEST_FIRST, row.quest
+    local chain = {
+        { first[1], first[2], DEROTAIN[1], DEROTAIN[2], DEROTAIN[3], DEROTAIN[4] },
+        { quest[1], quest[2], DEROTAIN[1], DEROTAIN[2], DEROTAIN[3], DEROTAIN[4] },
+    }
+    return { kind = "quest", chain = { A = chain, H = chain } }
+end
+
 -- Another recipe takes over a step only when it is this much cheaper a
 -- point, so the road doesn't flip between two near the same.
 RoadPlan.SWITCH = 0.85
@@ -561,6 +591,27 @@ function RoadPlan.OnCooldown(recipeID, record)
     return false
 end
 
+--- Where a quest-taught recipe is learned: the quest to do now, for the
+--- character's side, as a learning place { kind = "quest", name, zone, x,
+--- y, how, quest, title, last, level, hand, price }, or nil.
+function RoadPlan.QuestPlace(record)
+    local row = record and RoadPlan.QUEST_RECIPES[record.recipeID]
+    local how = row and RoadPlan.QuestHow(record.recipeID)
+    local now = how and RoadPlan.HowNow(how)
+    if not now then return nil end
+    local place = now.place
+    place.how, place.quest, place.title, place.last = how, now.quest, now.title, now.last
+    place.level, place.hand = row.level, row.hand
+    local prices, price = ns.Prices, nil
+    if prices and prices.GetValue then
+        local ok, value = pcall(prices.GetValue, prices, row.hand[1])
+        if ok and type(value) == "number" then price = value end
+    end
+    place.price = (price or RoadPlan.SellValue(row.hand[1]) or 0) * row.hand[2]
+    place.ways = { quest = true }
+    return place
+end
+
 --- The recipes that could level a profession: known, or taught by a trainer
 --- or vendor of the player's side. Each { record, known, place }.
 function RoadPlan:Candidates(line)
@@ -591,6 +642,8 @@ function RoadPlan:Candidates(line)
                 local ok, where = pcall(ns.LearnNext.Place, ns.LearnNext, record)
                 place = ok and where or nil
             end
+            -- No trainer or vendor: a quest may teach it.
+            if not known and not place then place = RoadPlan.QuestPlace(record) end
             -- Only a vendor teaches it, and it needs a standing the
             -- character doesn't have (or can't tell yet): off the road.
             if not known and place and place.kind == "vendor"
@@ -613,6 +666,59 @@ function RoadPlan:Candidates(line)
     table.sort(list, function(a, b) return a.record.recipeID < b.record.recipeID end)
     RoadPlan.specialtyOff[line] = leftOff
     return list
+end
+
+--- The Classic line of a saved profession entry ({ name, skillLineID }),
+--- or nil when it has no road. For another character's saved professions
+--- (Logic/AltLevelUp.lua).
+function RoadPlan.LineFor(profession)
+    if type(profession) ~= "table" then return nil end
+    local line = Classic(profession.skillLineID)
+    if RoadPlan.RANKS[line] then return line end
+    return LineByName(profession)
+end
+
+--- The recipes another character could level `line` with: only the ones
+--- it knows (`knows[recipeID]`) and the starters, each { record, known }.
+--- No learning places, so nothing to buy (Logic/AltLevelUp.lua).
+function RoadPlan:KnownCandidates(line, knows)
+    local list = {}
+    local book = ns.RecipeBook
+    if not (book and type(knows) == "table") then return list end
+    local all = book:GetAll()
+    local memo, remade = {}, {}
+    for _, record in pairs(all) do
+        if record.forever and record.name and LineOf(record, memo) == line then
+            remade[record.name:lower()] = true
+        end
+    end
+    for _, record in pairs(all) do
+        if LineOf(record, memo) == line and record.yellow and record.grey
+            and record.reagents and #record.reagents > 0
+            and (knows[record.recipeID] or record.starter)
+            and not RoadPlan.OnCooldown(record.recipeID, record)
+            and not (not record.forever and record.name and remade[record.name:lower()]) then
+            list[#list + 1] = { record = record, known = true }
+        end
+    end
+    table.sort(list, function(a, b) return a.record.recipeID < b.record.recipeID end)
+    return list
+end
+
+--- What the road says when it stops short of its stop (the owner said
+--- build it, 2026-12-01), naming the way past: a specialty when the road
+--- left a specialty's recipes off and the character has none, else a
+--- recipe from a drop or a quest. nil when the road goes all the way.
+function RoadPlan.StuckText(plan)
+    if not (plan and plan.stuck) or plan.fishing then return nil end
+    if plan.stop and plan.stuck >= plan.stop then return nil end
+    local learn, line = ns.LearnNext, plan.line
+    if line and (RoadPlan.specialtyOff[line] or 0) > 0 and learn and learn.HasAnySpecialty
+        and not learn.HasAnySpecialty(line) then
+        return L.Format("The road stops at %d. Learn a specialty to get more recipes.", plan.stuck)
+    end
+    return L.Format("The road stops at %d. Past here, recipes drop from mobs or come from quests. Find one to go on.",
+        plan.stuck)
 end
 
 --- The line under the road's header while the character has no specialty
@@ -802,10 +908,20 @@ local function PointCost(candidate, skill, learned, pick, spare)
     return cost
 end
 
+-- A green craft wins over the cheapest orange or yellow one only when a
+-- point costs at most this share as much with it, its chance counted, and
+-- saves at least GREEN_SAVE copper a point: more crafts to save a few
+-- silver isn't worth it (Cooking's road took twice the crafts for 2g).
+-- Fewest Materials keeps green for last.
+RoadPlan.GREEN_EDGE = 0.5
+RoadPlan.GREEN_SAVE = 10000
+
 -- The cheapest recipe a point at a skill. A green craft only now and then
 -- gives a point, so one is taken only when no orange or yellow craft is
 -- there (a player's report, 2026-11-18: they keep green for the last point
--- or two).
+-- or two), or when a point costs far less with it, chance and all (the
+-- owner said build it, 2026-12-01: Leatherworking at 295 took 8 Heavy
+-- Scorpid Helms, about 228g, over about 13 Runic Leather Headbands, 45g).
 local function Best(candidates, skill, learned, pick, spare)
     local best, bestCost, green, greenCost
     for _, candidate in ipairs(candidates) do
@@ -818,7 +934,9 @@ local function Best(candidates, skill, learned, pick, spare)
             end
         end
     end
-    if best then return best, bestCost end
+    local greenWins = best and greenCost and pick ~= "fewest" and greenCost <= bestCost * RoadPlan.GREEN_EDGE
+        and bestCost - greenCost >= RoadPlan.GREEN_SAVE
+    if best and not greenWins then return best, bestCost end
     return green, greenCost
 end
 
@@ -844,6 +962,10 @@ function RoadPlan:Plan(opts)
     -- Stop At: the road ends there (a stop already passed goes on to the next).
     local target = RoadPlan.StopFor(now, opts.stop)
     local learned = {}
+    -- Recipes the road learns on one of its steps: each later step of one
+    -- is still to learn too (`learnFirst`), so Queue Step buys its
+    -- materials rather than asking the queue for a recipe not known yet.
+    local toLearn = {}
     local steps = {}
     local stuck
 
@@ -956,8 +1078,15 @@ function RoadPlan:Plan(opts)
                     orange = orange, tier = tier, done = done, price = candidate.price,
                     sells = candidate.price and candidate.price.sells,
                 }
+                if toLearn[record.recipeID] then step.learnFirst = true end
                 if not candidate.known and not learned[record.recipeID] then
                     step.learn = candidate.place
+                    toLearn[record.recipeID] = true
+                    -- A quest the character is too low to take yet.
+                    local need = candidate.place and candidate.place.kind == "quest" and candidate.place.level
+                    if need and not done and (opts.level or 0) < need then
+                        step.locked, step.level = true, need
+                    end
                 end
                 learned[record.recipeID] = true
                 steps[#steps + 1] = step
@@ -970,7 +1099,7 @@ function RoadPlan:Plan(opts)
     -- The road already walked, from the first point and the first cap.
     local startCap = math.min(75, opts.max or 75)
     if now > 1 then Walk(1, now, startCap, true) end
-    learned = {}
+    learned, toLearn = {}, {}
     for _, candidate in ipairs(candidates) do
         if candidate.known then learned[candidate.record.recipeID] = true end
     end
@@ -1261,6 +1390,12 @@ end
 -- What the buttons do
 --------------------------------------------------------------------------------
 
+--- A step whose recipe is still to learn: the step that learns it, or a
+--- later step of the same recipe (a player's report, 2026-12-03).
+function RoadPlan.StillToLearn(step)
+    return type(step) == "table" and (step.learn ~= nil or step.learnFirst == true)
+end
+
 --- Queue Step: the step's crafts in the queue, or for a recipe still to
 --- learn, its materials on the list to buy (as Learn next's Queue materials).
 -- Only the step clicked (the owner, 2026-11-18): it once put the vendor
@@ -1275,8 +1410,11 @@ function RoadPlan:QueueStep(step, plan)
     if plan and queue.SetRoadBuys then
         pcall(queue.SetRoadBuys, queue, plan.line, {}, plan.professionName)
     end
-    if not step.learn and queue.Ensure then
+    if not RoadPlan.StillToLearn(step) and queue.Ensure then
         local ok, done = pcall(queue.Ensure, queue, step.recipeID, step.queueCrafts or step.crafts)
+        if ok and done and queue.MarkRoadStep then
+            pcall(queue.MarkRoadStep, queue, step.recipeID, plan and plan.line)
+        end
         return ok and done and true or false
     end
     if not queue.EnsureBuy then return false end
@@ -1438,7 +1576,11 @@ RoadPlan.FISH_HOMES = {
     A = { "Elwynn Forest", "Westfall" },
     H = { "Durotar", "The Barrens" },
 }
-RoadPlan.FISH_FAR = { "Stranglethorn Vale", "Feralas" }
+-- The far zones, in order: Stranglethorn Vale to 150, Dustwallow Marsh by
+-- Nat Pagle to 225, then Tanaris (or Feralas, where you've fished it more)
+-- to 300, where every guide fishes (the owner said build it, 2026-12-01).
+RoadPlan.FISH_FAR = { "Stranglethorn Vale", "Dustwallow Marsh", "Tanaris" }
+RoadPlan.FISH_LAST_OR = "Feralas"
 
 -- The skill each zone's fish need before none get away (Classic's).
 RoadPlan.FISH_LEVELS = {
@@ -1446,7 +1588,8 @@ RoadPlan.FISH_LEVELS = {
     ["Durotar"] = -70, ["Mulgore"] = -70, ["Tirisfal Glades"] = -70,
     ["Westfall"] = -20, ["Loch Modan"] = -20, ["Darkshore"] = -20,
     ["The Barrens"] = -20, ["Silverpine Forest"] = -20,
-    ["Stranglethorn Vale"] = 130, ["Feralas"] = 205,
+    ["Stranglethorn Vale"] = 130, ["Dustwallow Marsh"] = 130,
+    ["Tanaris"] = 205, ["Feralas"] = 205,
 }
 
 -- Lures, best first: { item, bonus, skill to use it, vendor sells it }.
@@ -1605,9 +1748,25 @@ function RoadPlan.FishPlan(opts)
     local side = opts.side or Side()
     local homes = RoadPlan.FISH_HOMES[opts.race or Race() or ""] or RoadPlan.FISH_HOMES[side or "A"]
         or RoadPlan.FISH_HOMES.A
-    local zones = { homes[1], homes[2], RoadPlan.FISH_FAR[1], RoadPlan.FISH_FAR[2] }
-    local bounds = { { 1, 75 }, { 75, 125 }, { 125, 225 }, { 225, 300 } }
+    local far = RoadPlan.FISH_FAR
     local farmer = opts.farmer
+    local function Read(zone)
+        local read = farmer
+        if read == nil then read = RoadPlan.FarmerFishing(zone) or false end
+        return read
+    end
+    -- The last stretch: Feralas instead of Tanaris when your own casts say
+    -- you fish there and not in Tanaris.
+    local last = far[3]
+    if farmer == nil then
+        local there, other = Read(far[3]), Read(RoadPlan.FISH_LAST_OR)
+        if other and other.seconds and not (there and there.seconds) then last = RoadPlan.FISH_LAST_OR end
+    end
+    -- { zone, from, to, the rank it follows }
+    local stretches = {
+        { homes[1], 1, 75, 1 }, { homes[2], 75, 125, 2 }, { far[1], 125, 150, 3 },
+        { far[2], 150, 225, 3 }, { last, 225, 300, 4 },
+    }
     local steps = {}
 
     for index, rank in ipairs(ranks) do
@@ -1617,21 +1776,24 @@ function RoadPlan.FishPlan(opts)
             cost = rank[3], how = rank.how, from = rank[1], to = rank[1], done = done or nil,
             locked = not done and level < rank[2] or nil,
         }
-        local zone, span = zones[index], bounds[index]
-        local fish = { kind = "fish", zone = zone, from = span[1], to = span[2], reach = RoadPlan.FISH_LEVELS[zone] }
-        if now >= span[2] then
-            fish.done = true
-        else
-            fish.from = math.max(span[1], now)
-            local read = farmer
-            if read == nil then read = RoadPlan.FarmerFishing(zone) or false end
-            fish.catches = RoadPlan.FishCatches(fish.from, fish.to)
-            fish.paced = read and read.seconds and true or nil
-            fish.each = read and read.seconds or RoadPlan.FISH_SECONDS
-            fish.seconds = fish.catches * fish.each
-            fish.best = read and read.best or nil
+        for _, span in ipairs(stretches) do
+            if span[4] == index then
+                local zone = span[1]
+                local fish = { kind = "fish", zone = zone, from = span[2], to = span[3], reach = RoadPlan.FISH_LEVELS[zone] }
+                if now >= span[3] then
+                    fish.done = true
+                else
+                    fish.from = math.max(span[2], now)
+                    local read = Read(zone)
+                    fish.catches = RoadPlan.FishCatches(fish.from, fish.to)
+                    fish.paced = read and read.seconds and true or nil
+                    fish.each = read and read.seconds or RoadPlan.FISH_SECONDS
+                    fish.seconds = fish.catches * fish.each
+                    fish.best = read and read.best or nil
+                end
+                steps[#steps + 1] = fish
+            end
         end
-        steps[#steps + 1] = fish
     end
 
     local total, seconds, current = 0, 0, nil
@@ -1864,6 +2026,29 @@ function RoadPlan.Texts(step, professionName, level, line)
             texts.lines[#texts.lines + 1] = zone
                 and L.Format("Learn it from the %s trainer in %s.", professionName, zone)
                 or L.Format("Learn it from the %s trainer.", professionName)
+        elseif step.learn.kind == "quest" then
+            -- A recipe a quest teaches: the quest to start with, the one
+            -- that gives the recipe, and what its giver asks for.
+            local learn = step.learn
+            local how = learn.how
+            local chain = how and (how.chain[Side() or "A"] or how.chain.A)
+            local final = chain and chain[#chain]
+            if not learn.last then
+                texts.lines[#texts.lines + 1] = L.Format("Start with the quest %s from %s in %s.",
+                    learn.title, learn.name, learn.zone)
+            end
+            if final then
+                texts.lines[#texts.lines + 1] = L.Format("You don't know this recipe yet. Do the quest %s for %s in %s to get it.",
+                    QuestTitle(final[1], final[2]), final[3], final[4])
+            end
+            if learn.hand then
+                texts.lines[#texts.lines + 1] = L.Format("They ask for %d %s.",
+                    learn.hand[2], ItemName(learn.hand[1]))
+            end
+            if step.locked then
+                texts.chip = L.Format("level %d", step.level)
+                texts.lines[#texts.lines + 1] = L.Format("You're level %d.", level or 0)
+            end
         else
             local zone = step.learn.zone
             texts.lines[#texts.lines + 1] = zone

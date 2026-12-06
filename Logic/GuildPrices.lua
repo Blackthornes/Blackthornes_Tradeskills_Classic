@@ -390,7 +390,7 @@ function GuildPrices:OnPrices(sender, body, channel)
         self.counts[who] = tally
     end
 
-    local taken, refused = 0, 0
+    local taken, refused, moved = 0, 0, false
     local items = {}
     for idText, marketText, lowestText in list:gmatch("(%w+),(%w+),?(%w*);") do
         if tally.items >= self.MAX_PER_SENDER_HOUR then break end
@@ -401,7 +401,17 @@ function GuildPrices:OnPrices(sender, body, channel)
         if itemID and itemID > 0 and itemID <= self.MAX_ITEM_ID and itemID == math.floor(itemID)
             and ns.Prices.IsCredible(market) and ns.Prices.IsCredible(lowest)
             and not TooFar(itemID, market) then
-            self:Store(itemID, who, at, market, lowest)
+            -- Counted as a change only when it moves a price a list
+            -- reads (Prices:SharedMoved).
+            local prices = ns.Prices
+            if prices.SharedAnswer and prices.SharedMoved then
+                local a, b, c = prices:SharedAnswer(itemID)
+                self:Store(itemID, who, at, market, lowest)
+                prices:SharedMoved(itemID, a, b, c)
+            else
+                self:Store(itemID, who, at, market, lowest)
+                moved = true
+            end
             items[itemID] = true
             if ns.PriceHistory and ns.PriceHistory.Fill then ns.PriceHistory:Fill(itemID, lowest, at) end
             taken = taken + 1
@@ -410,7 +420,7 @@ function GuildPrices:OnPrices(sender, body, channel)
         end
     end
 
-    if taken > 0 then ns.Prices.changes = (ns.Prices.changes or 0) + 1 end
+    if moved then ns.Prices.changes = (ns.Prices.changes or 0) + 1 end
     if taken > 0 then self.lastHeard = { who = sender:match("^[^%-]+") or sender, at = now } end
     if taken > 0 then self:NoteHeard(sender, who, items) end
     if refused > 0 then self.refused = (self.refused or 0) + refused end

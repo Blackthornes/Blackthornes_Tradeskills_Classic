@@ -175,6 +175,25 @@ local function MoneyBoxes(parent, onCommit)
         self.copper:SetValue(copperPart, true)
     end
 
+    --- What the boxes hold right now, typed or saved, kept inside each box's
+    --- limits as Enter would; nil when no box has the keyboard.
+    function money:Typed()
+        local focused = false
+        for _, box in ipairs(self.boxes) do
+            local edit = box.editBox
+            if type(edit.HasFocus) == "function" and edit:HasFocus() then focused = true end
+        end
+        if not focused then return nil end
+
+        local function Coin(box)
+            local value = math.floor((box:GetValue() or box.value or 0) + 0.5)
+            if box.min and value < box.min then value = box.min end
+            if box.max and value > box.max then value = box.max end
+            return value
+        end
+        return Coin(self.gold) * 10000 + Coin(self.silver) * 100 + Coin(self.copper)
+    end
+
     function money:Flush()
         for _, box in ipairs(self.boxes) do
             local edit = box.editBox
@@ -411,15 +430,51 @@ function PriceEditor:Done()
     Redraw()
 end
 
-function PriceEditor:List()
-    self:Flush()
+--- Whatever is half-typed, put on the line as Enter would, but quietly:
+--- no box gives up the keyboard and nothing is drawn again.
+function PriceEditor:TakeTyped()
     local line = self.line
-    if not line or not line.unitPrice then return end
+    if not (line and self.frame) then return end
+    local Posting = ns.Posting
 
-    self:KeepIfTicked()
+    local edit = self.quantity.editBox
+    if type(edit.HasFocus) == "function" and edit:HasFocus() then
+        local quantity = self.quantity:GetValue()
+        if quantity then Posting:ApplyQuantity(line, math.floor(quantity + 0.5)) end
+    end
+
+    local each = self.each:Typed()
+    if each then
+        Posting:ApplyPrice(line, each >= 1 and each or nil)
+        return
+    end
+    local total = self.total:Typed()
+    if total then
+        Posting:ApplyPrice(line, Posting:PriceFromTotal(total, line.postQuantity or 1, IsCommodity(line)))
+    end
+end
+
+-- The listing goes out first, before the window closes, a box gives up the
+-- keyboard or anything is drawn again: the game refused it with all of that
+-- done first in the same click (ADDON_ACTION_BLOCKED from List, a player's
+-- report 2026-12-04), while the Sell list's own List button, which lists
+-- straight away, works. Tidying up comes after.
+function PriceEditor:List()
+    local line = self.line
+    if not line then return end
+    self:TakeTyped()
+    if not line.unitPrice then
+        self:Flush()
+        return
+    end
+
     local itemID, quantity, price = line.itemID, line.postQuantity, line.unitPrice
-    self:Hide()
     ns.Posting:Request(itemID, quantity, price)
+
+    self:Flush()
+    self:KeepIfTicked()
+    self:Hide()
+    Redraw()
 end
 
 --- Grow or shrink the window to its notes, so nothing runs into the tick

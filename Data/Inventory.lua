@@ -157,10 +157,11 @@ function Inventory:InvalidateBagCounts()
 end
 
 --- itemID -> how many are in the bags.
-function Inventory:GetBagCounts()
+-- @param maxAge  seconds a kept walk may be old (BAG_CACHE_SECONDS when nil)
+function Inventory:GetBagCounts(maxAge)
     local now = GetTime and GetTime() or 0
 
-    if bagCounts and (now - bagCountsAt) < BAG_CACHE_SECONDS then
+    if bagCounts and (now - bagCountsAt) < (maxAge or BAG_CACHE_SECONDS) then
         return bagCounts
     end
 
@@ -289,18 +290,15 @@ function Inventory:Snapshot()
     local record = GetRecord(true)
     if not record then return end
 
+    -- The walk GetBagCounts keeps, when one was made since the bags last
+    -- changed: every bag event throws it away (InvalidateBagCounts), so one
+    -- still held is what the bags hold now. A loot used to read every slot
+    -- twice, once for whoever asked what is held and again here half a
+    -- second later. A copy, since the save keeps this table and callers
+    -- hold the other.
     local counts = {}
-
-    for _, bag in ipairs(self:GetCarriedBags()) do
-        local slotsOk, slots = pcall(C_Container.GetContainerNumSlots, bag)
-        if slotsOk and slots then
-            for slot = 1, slots do
-                local infoOk, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
-                if infoOk and info and info.itemID then
-                    counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1)
-                end
-            end
-        end
+    for itemID, count in pairs(self:GetBagCounts(Inventory.SNAPSHOT_REUSE)) do
+        counts[itemID] = count
     end
 
     record.inventory = counts
@@ -388,6 +386,8 @@ end
 --- Cached counts held by other characters, as { characterKey = count }.
 -- Never merged into the local count: "you have 40, but 30 are on an alt" is a
 -- materially different situation from "you have 40".
+-- Only characters the one playing can mail: the same realm and side. A Horde
+-- character was told cloth on its Alliance alt was there to use (2026-11-27).
 function Inventory:GetAltCounts(itemID)
     local results = {}
     if not ns.db then return results end
@@ -397,7 +397,8 @@ function Inventory:GetAltCounts(itemID)
     -- Never this character under an old record of it: its bags are read live.
     local characters = ns.Characters
     for characterKey, record in pairs(ns.db.characters) do
-        if characterKey ~= selfKey and not (characters and characters:IsPlaying(characterKey)) then
+        if characterKey ~= selfKey and not (characters and characters:IsPlaying(characterKey))
+            and not (characters and characters.InReach and not characters:InReach(characterKey)) then
             local count = record.inventory and record.inventory[itemID]
             if count and count > 0 then
                 results[characterKey] = count
@@ -426,8 +427,17 @@ end
 Inventory.SNAPSHOT_SOON = 0.5
 Inventory.SNAPSHOT_GAP = 2
 
-function Inventory:OnBagUpdate()
-    self:InvalidateBagCounts()
+-- How old a kept walk of the bags the snapshot may use. Longer than the
+-- wait before a snapshot, so the walk made when the bags changed serves it.
+Inventory.SNAPSHOT_REUSE = 3
+
+function Inventory:OnBagUpdate(event)
+    -- Coins picked up move no item: the kept walk stands, and the look
+    -- below saves the gold without reading a slot.
+    if event ~= "PLAYER_MONEY" then
+        self:InvalidateBagCounts()
+        self.bagsMoved = true
+    end
 
     -- Bag events fire in bursts while looting or moving stacks; coalesce them.
     if self.snapshotTimer then return end
@@ -441,9 +451,25 @@ function Inventory:OnBagUpdate()
     self.snapshotTimer = C_Timer.NewTimer(wait, function()
         Inventory.snapshotTimer = nil
         Inventory.snapshotAt = GetTime and GetTime() or nil
+
+        -- Only coins since the last look: the gold, and the windows told.
+        if not Inventory.bagsMoved then
+            local record = GetRecord(false)
+            if record then
+                local ok, money = pcall(GetMoney)
+                if ok then record.gold = money end
+            end
+            if ns.UI and ns.UI.OnInventoryUpdated then
+                ns.UI:OnInventoryUpdated()
+            end
+            return
+        end
+        Inventory.bagsMoved = nil
+
         local record = GetRecord(false)
         local before = record and record.inventory or {}
-        local after = Inventory:Snapshot() or {}
+        local snapshot = Inventory:Snapshot()
+        local after = snapshot or {}
 
         -- What moved, so the queue's sub-crafts follow what is held.
         local changed = {}
@@ -452,6 +478,11 @@ function Inventory:OnBagUpdate()
         end
         for itemID in pairs(before) do
             if after[itemID] == nil then changed[itemID] = true end
+        end
+        -- A craft owed to another character and since sold, used, traded
+        -- or deleted is owed no more (2026-12-03).
+        if snapshot and ns.QueueMail and ns.QueueMail.TrimOwed then
+            pcall(ns.QueueMail.TrimOwed, ns.QueueMail, changed)
         end
         if ns.Queue and ns.Queue.HoldingsChanged then
             pcall(ns.Queue.HoldingsChanged, ns.Queue, changed)

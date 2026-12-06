@@ -22,6 +22,7 @@ local PostPanel = ns.NewModule("PostPanel")
 local Theme = ns.Theme
 local Widgets = ns.Widgets
 local Util = ns.Util
+local unpack = unpack or table.unpack
 
 -- Wider than it needs to be for the text alone: the amount to list sits beside
 -- the button, and squeezing it in would have cost the item names their width.
@@ -267,6 +268,12 @@ local function CreateRow(row)
     })
     row.quantity:SetPoint("RIGHT", row.post, "LEFT", -6, 0)
 
+    -- The deposit this listing pays, left of the amount box (a player
+    -- asked, 2026-12-05). Known before a price check, from the item.
+    row.deposit = Theme.CreateLabel(row, "small", "text")
+    row.deposit:SetPoint("RIGHT", row.quantity, "LEFT", -8, 0)
+    pcall(row.deposit.SetWordWrap, row.deposit, false)
+
     -- Queue From Sell List: in the amount box's place on a row Craft First
     -- keeps back. Hidden on every other row.
     row.queue = Widgets.CreateButton(row, QUEUE_WORD, function()
@@ -294,6 +301,7 @@ local function CreateRow(row)
            tooltip = L["Hides this from Ready to sell. Restore it in Settings."] })
     row.ignore:SetPoint("RIGHT", -6, 0)
 end
+PostPanel._CreateRow = CreateRow
 
 --- What one of this item is worth disenchanted, for an enchanter.
 --
@@ -393,12 +401,37 @@ end
 
 PostPanel._ListTag = ListTag
 
+--- "Deposit: 21c": the label muted, the coins in their colours.
+--- nil when the deposit is not known.
+function PostPanel.DepositPair(copper, label)
+    if type(copper) ~= "number" then return nil end
+    return ("|c%s%s|r %s"):format(ns.COLORS.muted or ns.COLORS.accent,
+        label or L["Deposit:"], Util.FormatMoney(copper, { short = true }))
+end
+
 function UpdateRow(row, line)
     -- Queue From Sell List: the Queue button stands in the amount box's
     -- place, and the text gives way by what it needs past the box.
     local craft = PostPanel:CraftToQueue(line)
     local inset = craft and QUEUE_INSET or TEXT_INSET
     local queue = rawget(row, "queue")
+    local depositLabel = rawget(row, "deposit")
+    if depositLabel then
+        local pair = PostPanel.DepositPair(line.deposit)
+        local box = (craft and queue) or row.quantity
+        if rawget(row, "depositBox") ~= box then
+            row.depositBox = box
+            depositLabel:ClearAllPoints()
+            depositLabel:SetPoint("RIGHT", box, "LEFT", -8, 0)
+        end
+        depositLabel:SetText(pair or "")
+        depositLabel:SetShown(pair ~= nil)
+        -- The name and price line give way by the deposit's width.
+        local width = pair and Theme.TextWidth and Theme.TextWidth(depositLabel)
+        if type(width) == "number" and width > 0 then
+            inset = inset + math.ceil(width) + 8
+        end
+    end
     if queue then
         if craft then
             local queued = PostPanel.IsQueued(craft)
@@ -635,6 +668,11 @@ local function ShowRowTooltip(row, line)
                 0.7, 0.7, 0.7, 1, 1, 1)
             GameTooltip:AddLine(L["Those should sell first, then yours."], 0.5, 0.5, 0.5, true)
         end
+    end
+
+    -- List At: Average Price (2026-11-29): where the price came from.
+    if line.priceBasis == "average" and ns.Profit and ns.Profit.AVERAGE_WHY then
+        GameTooltip:AddLine(ns.Profit.AVERAGE_WHY, Theme.Unpack("accent"))
     end
 
     GameTooltip:AddLine(line.isCommodity
@@ -877,8 +915,11 @@ function PostPanel:Build()
 
     local View = ns.ShoppingListsView
     if View then
-        View:Build(body, frame, divider, { bottom = LIST_BOTTOM, edge = EDGE_PAD, footHeight = FOOT_HEIGHT })
-        if View.paste then View.paste:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, CONTENT_TOP - 28 - 3) end
+        -- Kept, so the Lists tab can take its pieces back from the Lists
+        -- window opened away from the auction house (PostPanel:TakeLists).
+        self.listsSpot = { body, frame, divider, { bottom = LIST_BOTTOM, edge = EDGE_PAD, footHeight = FOOT_HEIGHT,
+            placePaste = function(paste) paste:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, CONTENT_TOP - 28 - 3) end } }
+        View:Build(unpack(self.listsSpot))
     end
 
     if ns.AuctionsView then
@@ -2394,6 +2435,10 @@ function PostPanel:Refresh()
         if self.overcutBox then
             self.overcutBox:SetShown(showBox)
             self.overcutBox:SetChecked(ns.Config:Get("overcutting") == true)
+            -- Greyed while List At is Average Price (2026-11-29).
+            local average = ns.Config:Get("listAt") == "average"
+            self.overcutBox:SetAlpha(average and 0.4 or 1)
+            self.overcutBox:EnableMouse(not average)
         end
         if self.craftedOnlyBox then
             self.craftedOnlyBox:SetShown(showBox)
@@ -2462,7 +2507,9 @@ function PostPanel:Refresh()
         if self.switch then self.switch:Select(self.view, true) end
     end
     local View = ns.ShoppingListsView
-    if View and View.list then View:SetShown(self.view == "lists") end
+    if self.view == "lists" then self:TakeLists() end
+    -- The Lists window may hold them while this drawer shows another tab.
+    if View and View.list and View:HeldBy(self.frame) then View:SetShown(self.view == "lists") end
     local Auctions = ns.AuctionsView
     if Auctions and Auctions.list then Auctions:SetShown(self.view == "auctions") end
     local Favors = ns.FavorsView
@@ -2616,6 +2663,29 @@ function PostPanel:Refresh()
             or losses > 0 and ("  ·  |c%s%s|r"):format(ns.COLORS.loss, L.Format("%d at a loss", losses)) or "")
         .. (keptBack > 0 and ("  ·  " .. L.Format("%d kept for your other addons", keptBack)) or "")
         .. (notNow > 0 and ("  ·  " .. L.Format("%d not for now", notNow)) or ""))
+
+    self:ShowDepositTotal(lines)
+end
+
+--- What listing every row that is ready to sell costs up front, or nil
+--- when no deposit is known. Rows kept or not for now are left out, as in
+--- the sale total.
+function PostPanel.DepositTotal(lines)
+    local sum, any = 0, false
+    for _, line in ipairs(lines or {}) do
+        if not line.noted and not line.held and type(line.deposit) == "number" then
+            sum, any = sum + line.deposit, true
+        end
+    end
+    return any and sum or nil
+end
+
+--- "Deposit Total:" in the foot, beside the length that sets it (a player
+--- asked, 2026-12-05).
+function PostPanel:ShowDepositTotal(lines)
+    if not self.footNote then return end
+    local total = PostPanel.DepositTotal(lines)
+    self.footNote:SetText(total and PostPanel.DepositPair(total, L["Deposit Total:"]) or "")
 end
 
 --- The Favors switch shows only while a favor goal is set.
@@ -2761,4 +2831,12 @@ end
 
 function PostPanel:IsShown()
     return self.frame ~= nil and self.frame:IsShown()
+end
+
+--- The Lists tab takes the list pieces back from the Lists window
+--- (UI/ShoppingListsView.lua's View:OpenWindow), which closes.
+function PostPanel:TakeLists()
+    local View = ns.ShoppingListsView
+    if not (View and View.list and self.listsSpot) or View:HeldBy(self.frame) then return end
+    View:Place(unpack(self.listsSpot))
 end

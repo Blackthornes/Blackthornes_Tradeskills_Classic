@@ -16,6 +16,10 @@
 --      flagged.
 --   7. The shopping list prices the shortfall up the listings and carries
 --      what was paid.
+--   8. The buy warning expects what the list said: a shop with only a few in
+--      stock, or one the player set to Buy past, is not the expected price
+--      (a player's report, 2026-11-30: 3 Earthroot "expected" 2s 40c from
+--      such a shop while the list showed the auction house's 3s 60c).
 
 -- Tests share one Lua state, so every global replaced here is put back.
 local GLOBALS = { "time", "GetMoney", "GetInboxHeaderInfo", "AUCTION_WON_MAIL_SUBJECT",
@@ -74,8 +78,9 @@ ns.Inventory = {
     GetOwnedCount = function() return 0 end,
     GetAltTotal = function() return 0 end,
 }
-local vendorPrice = {}
-ns.Vendor = { GetUnitPrice = function(_, id) return vendorPrice[id] end, IsLimited = function() return false end }
+local vendorPrice, vendorLimited = {}, {}
+ns.Vendor = { GetUnitPrice = function(_, id) return vendorPrice[id] end,
+    IsLimited = function(_, id) return vendorLimited[id] == true end }
 ns.Profit = { Analyse = function() return nil end }
 
 assert(loadfile(lfs_cwd .. "/Data/Prices.lua"))("Blackthornes_TS", ns)
@@ -112,7 +117,7 @@ local function Reset()
     for k in pairs(priceTable) do priceTable[k] = nil end
     record = {}
     ns.db = { queue = {} }
-    vendorPrice = {}
+    vendorPrice, vendorLimited = {}, {}
     Prices:ForgetBeforeLook()
     AHBuys.awaiting, AHBuys.settling, AHBuys.quote = nil, nil, nil
     clock = 100000
@@ -265,6 +270,29 @@ do
     clock = clock + 8 * 24 * 3600
     AHBuys:Prune()
     check("a week on they are dropped", #AHBuys:GetPaidList(false), 0)
+end
+
+print("\nthe buy warning expects what the list said")
+do
+    Reset()
+    Queue:Add(BOLT_RECIPE, 10)          -- 20 Linen
+    Scan(CLOTH, { Listing(12, 50) })
+    vendorPrice[CLOTH] = 8
+    check("a shop that never runs out: the list goes there", Line(CLOTH).estimatedCost, 160)
+    check("and the warning expects the same", AHBuys:Estimate(CLOTH, 20), 160)
+
+    -- A shop with only a few in stock: the list prices the auction house.
+    vendorLimited[CLOTH] = true
+    check("a shop with a few in stock: the list prices the auction house", Line(CLOTH).estimatedCost, 240)
+    check("and the warning expects the same", AHBuys:Estimate(CLOTH, 20), 240)
+
+    -- Set to Buy on the Level Up tab: the shop is passed over too.
+    vendorLimited[CLOTH] = nil
+    local skips = Cost.SkipsVendor
+    Cost.SkipsVendor = function(_, id) return id == CLOTH end
+    check("set to Buy: the list prices the auction house", Line(CLOTH).estimatedCost, 240)
+    check("and the warning expects the same", AHBuys:Estimate(CLOTH, 20), 240)
+    Cost.SkipsVendor = skips
 end
 
 print("\nhow many at the deal's price (the Deals tab's QTY)")

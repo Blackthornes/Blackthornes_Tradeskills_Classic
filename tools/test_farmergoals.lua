@@ -57,8 +57,8 @@ local goals = {}
 BlackthornesFarmer = {
   Goals = {
     Find = function(_, name) return goals[name] end,
-    Set = function(_, name, amount)
-      calls[#calls + 1] = { name = name, amount = amount }
+    Set = function(_, name, amount, itemID)
+      calls[#calls + 1] = { name = name, amount = amount, itemID = itemID }
       if amount < 1 then return nil, "the amount has to be 1 or more" end
       goals[name] = { item = name, target = amount, have = 6 }
       return goals[name]
@@ -71,6 +71,9 @@ check("offered", FarmerGoals:Available(), true)
 check("set", (FarmerGoals:SetGoal(2770, 40)), true)
 check("Farmer got the plain name", calls[1].name, "Copper Ore")
 check("and the amount needed", calls[1].amount, 40)
+-- The ID too, so a vendor item Farmer never looted shows its icon, not a
+-- question mark (2026-12-06).
+check("and the item ID", calls[1].itemID, 2770)
 check("chat says set", last():find("Farmer goal set", 1, true) ~= nil, true)
 check("chat says how many to go", last():find("You have 6, 34 to go", 1, true) ~= nil, true)
 check("Goals panel opened", shown, 1)

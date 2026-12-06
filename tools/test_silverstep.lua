@@ -133,6 +133,7 @@ prices[BAG] = { market = 320, rival = 300 }
 do
     -- Nothing tells us what a bag costs to make, so there is no case for
     -- handing a silver over.
+    recipeByOutput[BAG] = BAG
     local price, basis = Profit:ChoosePostPrice(BAG)
     check("no cost known: matches the rival at 3s", price, 300)
     check("no cost known: and says so", basis, "match")
@@ -183,9 +184,22 @@ Reset()
 prices[BAG] = { market = 320, rival = 300 }
 
 do
+    -- A drop nothing makes (a looted green) has no cost to lose money
+    -- against, so Undercut By applies as set. It used to match the
+    -- cheapest rival every time (a player's report, 2026-12-02).
+    local price, basis = Profit:ChoosePostPrice(BAG)
+    check("a drop with no recipe: undercuts", basis, "undercut")
+    check("a drop with no recipe: one silver under", price, 200)
+
+    -- Era item auctions are always whole silver, so no copper case here.
+end
+
+do
+    -- Made by a recipe whose cost nobody knows yet: still held at a match.
+    recipeByOutput[BAG] = BAG
     local _, basis, why = Profit:ChoosePostPrice(BAG)
-    check("uncosted item: still a match", basis, "match")
-    check("uncosted item: blames the missing cost",
+    check("uncosted craft: still a match", basis, "match")
+    check("uncosted craft: blames the missing cost",
         why and why:find("cost to make this is unknown") ~= nil, true)
 end
 

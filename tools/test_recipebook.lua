@@ -182,6 +182,18 @@ check("skill order starts lowest", bySkill[1].name, "Embossed Leather Vest")
 check("then the next skill up", bySkill[2].name, "Fine Leather Cloak")
 check("an unknown skill goes last", bySkill[#bySkill].name, "Forever Bag")
 
+-- Learn Next values the list over frames (BeginList, ListOne, FinishList):
+-- the same rows in the same order as List in one go.
+for _, opts in ipairs({ { profession = "Leatherworking", order = "skill" }, { search = "boots" },
+    { profession = "Tailoring", includeKnown = true }, {} }) do
+  local job = Book:BeginList(opts)
+  for _, id in ipairs(job.items) do Book:ListOne(job, id) end
+  local stepped, whole = Book:FinishList(job), Book:List(opts)
+  local same = #stepped == #whole
+  for i = 1, #whole do same = same and stepped[i].recipeID == whole[i].recipeID end
+  check("a step by step list matches the whole (" .. (opts.profession or opts.search or "all") .. ")", same, true)
+end
+
 print("\nthe tooltip")
 local lines = Book:TooltipLines(PATTERN_BOOTS)
 check("teaches", Line(lines, "Teaches")[2], "Fine Leather Boots  (Leatherworking 90)")
@@ -306,6 +318,80 @@ check("not an item is not", Book:IsCrafted(nil), false)
 
 C_TooltipInfo = nil
 C_Item.IsItemDataCachedByID = nil
+
+-- 8. A recipe for a specialty the character playing can't have (a Discord
+--    report, 2026-12-03: a Goblin Engineer saw Gnomish recipes in Recipes
+--    to Learn). With another specialty of that line it is left off; with
+--    none picked yet it stays, marked with the specialty it needs.
+local has = {}
+ns.LearnNext = {
+  SPECIALTIES = { tribal = { 165, 10660, "Tribal Leatherworking" }, elemental = { 165, 10658, "Elemental Leatherworking" } },
+  NeedsSpecialty = function(record) return record.recipeID == 2158 and "tribal" or nil end,
+  HasSpecialty = function(key) return has[key] == true end,
+  HasAnySpecialty = function(line)
+    if line ~= 165 then return true end
+    return has.tribal == true or has.elemental == true
+  end,
+}
+local function Find(list, id)
+  for _, row in ipairs(list) do if row.recipeID == id then return row end end
+end
+has = { elemental = true }
+check("another specialty leaves the recipe off", Find(Book:List({ profession = "Leatherworking" }), 2158), nil)
+check("other recipes stay", Find(Book:List({ profession = "Leatherworking" }), 2160) ~= nil, true)
+has = {}
+local open = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("no specialty yet keeps the recipe", open ~= nil, true)
+check("and says which specialty it needs", open and open.needs, "tribal")
+has = { tribal = true }
+local mine = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("the right specialty keeps the recipe", mine ~= nil, true)
+check("with no note", mine and mine.needs, nil)
+
+-- 9. A specialty built on another (Master Swordsmith on Weaponsmith) is
+--    still open to a Weaponsmith who has picked none of the three: its
+--    recipes stay, marked. They were left off as another specialty's
+--    (found 2026-12-04). An Armorsmith, or a Master Hammersmith, never
+--    learns them, and a smith with no specialty yet still sees them.
+ns.LearnNext = {
+  SPECIALTIES = {
+    armor = { 165, 9788, "Armorsmith" }, weapon = { 165, 9787, "Weaponsmith" },
+    sword = { 165, 17039, "Master Swordsmith", "weapon" },
+    hammer = { 165, 17040, "Master Hammersmith", "weapon" },
+  },
+  NeedsSpecialty = function(record) return record.recipeID == 2158 and "sword" or nil end,
+  HasSpecialty = function(key) return has[key] == true end,
+  HasAnySpecialty = function() return has.armor == true or has.weapon == true end,
+}
+has = { weapon = true }
+local sword = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("a Weaponsmith with no master pick keeps the sword recipe", sword ~= nil, true)
+check("and it says which specialty it needs", sword and sword.needs, "sword")
+has = { weapon = true, hammer = true }
+check("a Master Hammersmith never learns it", Find(Book:List({ profession = "Leatherworking" }), 2158), nil)
+has = { armor = true }
+check("an Armorsmith never learns it", Find(Book:List({ profession = "Leatherworking" }), 2158), nil)
+has = {}
+sword = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("no specialty yet keeps it", sword and sword.needs, "sword")
+has = { weapon = true, sword = true }
+sword = Find(Book:List({ profession = "Leatherworking" }), 2158)
+check("a Master Swordsmith keeps it, with no note", sword ~= nil and sword.needs == nil, true)
+ns.LearnNext = nil
+
+-- Can Learn: the alt who could learn it (2026-11-27).
+local boots = Book:ForItem(PATTERN_BOOTS)
+ns.AltLevelUp = { CanLearn = function() return { { name = "Mira Ashvale", profession = "Leatherworking", skill = 162 } } end }
+check("Can Learn names the alt and its skill", Book:CanLearnText(boots), "Mira Ashvale (Leatherworking 162)")
+ns.AltLevelUp.CanLearn = function()
+  return { { name = "Mira Ashvale", profession = "Leatherworking", skill = 98, short = true } }
+end
+check("Can Learn says the skill it needs when short",
+  Book:CanLearnText(boots), ("Mira Ashvale at Leatherworking %d (has 98)"):format(boots.skill or 0))
+ns.AltLevelUp.CanLearn = function() return {} end
+check("no Can Learn when no alt can", Book:CanLearnText(boots), nil)
+ns.AltLevelUp = nil
+check("no Can Learn without the module", Book:CanLearnText(boots), nil)
 
 if failures > 0 then error(("%d recipe book check(s) failed"):format(failures)) end
 print("\n  recipe book: all checks passed")

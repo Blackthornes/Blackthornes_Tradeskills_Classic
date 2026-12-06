@@ -211,6 +211,21 @@ check("where to learn", View._widgets.detail.learn.text, "World drop (569 kinds 
 list.opts.onClick(rows[1])
 check("picking it again goes back", View._state.selected, nil)
 
+-- A recipe for a specialty not picked yet says which one it needs, first
+-- (a Discord report, 2026-12-03).
+local hadLearn = ns.LearnNext
+ns.LearnNext = ns.LearnNext or {}
+local hadName = ns.LearnNext.SpecialtyName
+ns.LearnNext.SpecialtyName = function(key) return key == "gnomish" and "Gnomish Engineer" or nil end
+rows[1].needs = "gnomish"
+list.opts.onClick(rows[1])
+check("the pane names the specialty it needs", View._widgets.detail.learn.text,
+  "Needs Gnomish Engineer.\nWorld drop (569 kinds of creature)")
+list.opts.onClick(rows[1])
+rows[1].needs = nil
+ns.LearnNext.SpecialtyName = hadName
+ns.LearnNext = hadLearn
+
 -- A player saw "and 3 more" under a 7 material recipe and could not tell
 -- what made up the cost (2026-11-25): every material shows, costliest
 -- first, and one with no price goes last.
@@ -454,8 +469,8 @@ local plain = View.New({ order = "skill" })
 plain.Build(Frame())
 check("the Profit copy has no filters", plain._widgets.haveSkill, nil)
 local made = {}
-ns.Widgets.CreateCheckbox = function(_, text)
-  local box = Stub({ text = text, SetChecked = function(self, v) self.checkedNow = v end })
+ns.Widgets.CreateCheckbox = function(_, text, onToggle)
+  local box = Stub({ text = text, onToggle = onToggle, SetChecked = function(self, v) self.checkedNow = v end })
   made[text] = box
   return box
 end
@@ -476,6 +491,35 @@ config.levelUpHaveSkill = true
 filtered.Refresh()
 check("Have Skill leaves out what you can't learn yet", #list.data, 1)
 check("an Enchanting recipe within 50 stays", list.data[1].recipeID, 2)
+-- A player at 225 Cooking ticked Have Skill and every Cooking recipe went
+-- (Discord, 2026-12-03): the game's list of professions leaves Cooking out,
+-- so the view must ask for the list with Cooking and First Aid in it.
+local cookingRecord = { recipeID = 4, name = "Monster Omelet", profession = "Cooking", skill = 225 }
+rows[4] = { recipeID = 4, record = cookingRecord, name = cookingRecord.name, skill = 225,
+  profession = "Cooking", learn = "Vendor" }
+ns.RecipeBook.AllWays = function(_, rec)
+  if rec == enchant or rec == cookingRecord then return { trainer = true } end
+  return { drop = true }
+end
+ns.Recipes.GetLearnedWithSecondary = function()
+  return { { name = "Cooking", skillLevel = 225, maxSkillLevel = 300 },
+    { name = "Enchanting", skillLevel = 50, maxSkillLevel = 75 } }
+end
+filtered.Refresh()
+local cookingKept = false
+for _, entry in ipairs(list.data) do if entry.recipeID == 4 then cookingKept = true end end
+check("Have Skill keeps a Cooking recipe at your 225", cookingKept, true)
+-- Hide Bind on Pickup (2026-12-05): the same saved choice as LEARN NEXT's.
+check("Hide Bind on Pickup shows", made["Hide Bind on Pickup"] ~= nil, true)
+check("it starts off", filterAsked.hideBound, false)
+config.levelUpHideBound = true
+filtered.Refresh()
+check("a choice made on LEARN NEXT is passed to the filter", filterAsked.hideBound, true)
+check("and shows on the switch", made["Hide Bind on Pickup"].checkedNow, true)
+made["Hide Bind on Pickup"].onToggle(false)
+check("turning it off here is saved for both", config.levelUpHideBound, false)
+rows[4] = nil
+ns.Recipes.GetLearnedWithSecondary = nil
 ns.Config, ns.LearnNext = savedConfig, nil
 
 print("\nthe Profit: choice")
@@ -516,6 +560,65 @@ local learnNext = View.New({ order = "skill", showSkill = true })
 learnNext.Build(Frame())
 check("Level Up's Learn Next has none", learnNext._widgets.method, nil)
 ns.Profit, ns.RecipeBook.List = savedProfit, savedList
+
+print("\nthe profession picked on another Profit view")
+do
+  local side = { modules = {}, moduleOrder = {}, Util = {}, Recipes = ns.Recipes,
+    RegisterCommand = function() end, Config = { Get = function() end } }
+  function side.NewModule(name) local m = {}; side[name] = m; return m end
+  assert(loadfile(lfs_cwd .. "/Logic/Profit.lua"))("Blackthornes_TS", side)
+  local savedPick = ns.Profit
+  ns.Profit = setmetatable({ PickProfession = side.Profit.PickProfession,
+    PickedProfession = side.Profit.PickedProfession }, { __index = savedPick })
+
+  side.Profit.PickProfession("Enchanting"); View.Refresh()
+  check("carries over to Recipes to Learn", View._state.profession, "Enchanting")
+  side.Profit.PickProfession("Leatherworking"); View.Refresh()
+  check("each new pick", View._state.profession, "Leatherworking")
+  side.Profit.PickProfession("Cooking"); View.Refresh()
+  check("one it does not list leaves it", View._state.profession, "Leatherworking")
+  side.Profit.PickProfession(false); View.Refresh()
+  check("All professions carries over", View._state.profession, "all")
+  second.Refresh()
+  check("Level Up's copy keeps its own", second._state.profession, "Enchanting")
+  View.SetProfession("ench")
+  check("a pick here is shared", select(2, side.Profit.PickedProfession()), "Enchanting")
+  second.SetProfession("leath")
+  check("Level Up's pick is not", select(2, side.Profit.PickedProfession()), "Enchanting")
+  ns.Profit = savedPick
+end
+
+print("\nthe valued list is kept while nothing it reads moved")
+-- A player's clip (2026-12-02): every show of Learn Next (the window opening
+-- on it, the Level Up tab or the view picked) valued every recipe again, a
+-- stall each time. Showing it again with nothing changed must value nothing.
+do
+  local savedList, savedTime = ns.RecipeBook.List, time
+  local clock = 6000000
+  time = function() return clock end
+  local valued = 0
+  ns.RecipeBook.List = function() valued = valued + 1 return rows end
+  ns.Prices = ns.Prices or {}
+  local savedChanges = ns.Prices.changes
+  ns.Prices.changes = 1
+  local kept = View.New({ order = "skill" })
+  kept.Build(Frame())
+  kept.Refresh()
+  check("the first show values the recipes", valued, 1)
+  kept.Refresh(); kept.Refresh()
+  check("showing it again values nothing", valued, 1)
+  check("and still lists every row", #kept._widgets.list.data, #rows)
+  ns.Prices.changes = 2
+  kept.Refresh()
+  check("a price that moved values them again", valued, 2)
+  kept._state.search = "boots"
+  kept.Refresh()
+  check("so does a new search", valued, 3)
+  clock = clock + View.KEEP_SECONDS
+  kept.Refresh()
+  check("and a minute passing, all the same", valued, 4)
+  ns.RecipeBook.List, time, ns.Prices.changes = savedList, savedTime, savedChanges
+end
 
 if failures > 0 then error(("%d recipes view check(s) failed"):format(failures)) end
 print("\n  recipes to learn view: all checks passed")

@@ -21,7 +21,9 @@ local IGNORED_PROFESSION_PATTERN = "%[DNT%]"
 local IGNORED_SKILL_LINES = { [2933] = true, [2934] = true }
 
 -- Every profession under both of Forever's skill lines (the findings
--- file), by the English name the addon keeps. The client names them in its
+-- file), by the English name the addon keeps. Cooking and First Aid have
+-- two lines as well: their windows hand recipes 2939 and 2942, and without
+-- them Cooking dropped out of Keep in Stock by Profession. The client names them in its
 -- own language ("Verzauberkunst" on a German client), so a check by name
 -- alone only worked in English.
 Recipes.SKILL_LINE_PROFESSIONS = {
@@ -34,7 +36,8 @@ Recipes.SKILL_LINE_PROFESSIONS = {
     [2946] = "Mining",         [186] = "Mining",
     [2947] = "Skinning",       [393] = "Skinning",
     [2948] = "Tailoring",      [197] = "Tailoring",
-    [185] = "Cooking",         [129] = "First Aid",
+    [2939] = "Cooking",        [185] = "Cooking",
+    [2942] = "First Aid",      [129] = "First Aid",
 }
 
 local ENGLISH_PROFESSIONS = {}
@@ -158,8 +161,59 @@ function Recipes:GetProfessions()
         end
     end
 
+    -- Cooking and First Aid are missing from the game's list on Forever,
+    -- so every reader lost them: Have Skill on Learn Next hid every Cooking
+    -- recipe at 225 Cooking (Discord, 2026-12-03), and the road, wishlist,
+    -- Butler and alts never saw the skill. Read them by their own lines.
+    local english = {}
+    for _, entry in ipairs(professions) do
+        english[Recipes.SKILL_LINE_PROFESSIONS[entry.skillLineID] or entry.name] = true
+    end
+    for _, entry in ipairs(Recipes.ReadSecondary(english)) do
+        professions[#professions + 1] = entry
+    end
+
     table.sort(professions, function(a, b) return a.name < b.name end)
     return professions
+end
+
+--- Cooking and First Aid under both of Forever's lines, the classic one
+--- last. The game's list of profession lines holds only the nine main
+--- ones on Forever.
+Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 } }
+
+--- Cooking and First Aid read by their own lines, each one learned and not
+--- in `have` (English names already read). Each entry carries the classic
+--- line, so EnglishProfessionName knows it in any client language. A line
+--- the client won't answer, or reads at 0, adds nothing.
+function Recipes.ReadSecondary(have)
+    local found = {}
+    local get = type(C_TradeSkillUI) == "table" and C_TradeSkillUI.GetProfessionInfoBySkillLineID
+    if type(get) ~= "function" then return found end
+
+    for _, pair in ipairs(Recipes.SECONDARY_LINES) do
+        local classic = pair[#pair]
+        local english = Recipes.SKILL_LINE_PROFESSIONS[classic]
+        if not (have and have[english]) then
+            local best
+            for _, skillLineID in ipairs(pair) do
+                -- Copied inside the pcall: a secret value raises when touched.
+                local ok, name, level, max = pcall(function()
+                    local info = get(skillLineID)
+                    if type(info) ~= "table" then return nil end
+                    local value = info.professionName
+                    return type(value) == "string" and value ~= "" and value .. "" or nil,
+                        tonumber(info.skillLevel) or 0, tonumber(info.maxSkillLevel) or 0
+                end)
+                if ok and max and max > 0 and (not best or max > best.maxSkillLevel) then
+                    best = { name = name or english, skillLineID = classic, skillLevel = level,
+                        maxSkillLevel = max, learned = true }
+                end
+            end
+            if best then found[#found + 1] = best end
+        end
+    end
+    return found
 end
 
 --- Every skill line the client lists, learned or not, under BOTH ID spaces.
@@ -267,6 +321,12 @@ function Recipes:GetLearnedProfessions()
 
     table.sort(learned, function(a, b) return a.name < b.name end)
     return learned
+end
+
+--- GetLearnedProfessions, kept for callers from before GetProfessions
+--- read Cooking and First Aid itself (2026-12-03).
+function Recipes:GetLearnedWithSecondary()
+    return self:GetLearnedProfessions()
 end
 
 --------------------------------------------------------------------------------
@@ -389,6 +449,20 @@ function Recipes:StampIdentity(record)
     -- queue only gives one character's sub-crafts to another of its side.
     local faction = PlainString(UnitFactionGroup, "player")
     if faction then record.faction = faction end
+
+    -- The realm as the client names it now. A record made or put right
+    -- while the client gave no realm name (Forever 1.60.1) says "?" or a
+    -- guess, and kept it for good: RP-PvP characters showed "?" (Discord,
+    -- 2026-12-05). The client's own name wins; a guess is kept beside it
+    -- as `realmGuessed`, as Config:MendGuessedRealms does.
+    local realm = type(GetRealmName) == "function" and PlainString(GetRealmName) or nil
+    if realm and record.realm ~= realm then
+        local old = record.realm
+        if type(old) == "string" and old ~= "" and old ~= "?" and old ~= "UnknownRealm" then
+            record.realmGuessed = record.realmGuessed or old
+        end
+        record.realm = realm
+    end
 
     local classOk, className = pcall(UnitClass, "player")
     if classOk and type(className) == "string" then record.class = className end

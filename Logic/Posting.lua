@@ -494,7 +494,7 @@ end
 -- client's answer for the item.
 local POOR = (Enum and Enum.ItemQuality and Enum.ItemQuality.Poor) or 0
 
-local function IsGrey(itemID, held)
+local function QualityOf(itemID, held)
     local quality = held and held.quality
     if quality == nil and type(C_Item) == "table" and type(C_Item.GetItemQualityByID) == "function" then
         local ok, value = pcall(C_Item.GetItemQualityByID, itemID)
@@ -505,7 +505,33 @@ local function IsGrey(itemID, held)
         local ok, _, _, value = pcall(getInfo, itemID)
         quality = ok and tonumber(value) or nil
     end
-    return quality == POOR
+    return quality
+end
+
+local function IsGrey(itemID, held)
+    return QualityOf(itemID, held) == POOR
+end
+
+--- Does a vendor's price count for this item on the Sell list? A player
+--- asked (2026-11-28) to pick the colors: "Vendor Price For:" on the
+--- Auction House page, saved as `vendorPriceFor`, the quality numbers
+--- ticked ("1234" is White, Green, Blue and Purple, the default). For an
+--- unticked color the item is never marked "A vendor pays more" and the
+--- vendor price no longer stops a listing. Grey always counts; a quality
+--- the client won't say counts too, as before. Epic and better follow
+--- Purple. Item worth (max of auction and vendor) is not touched here.
+function Posting.VendorPriceFor(itemID, held)
+    local quality = QualityOf(itemID, held)
+    if quality == nil or quality <= POOR then return true end
+    if quality > 4 then quality = 4 end
+    local picked
+    local Config = ns.Config
+    if Config and Config.Get then
+        local ok, value = pcall(Config.Get, Config, "vendorPriceFor")
+        if ok then picked = value end
+    end
+    if type(picked) ~= "string" then return true end
+    return picked:find(tostring(quality), 1, true) ~= nil
 end
 
 --- A validated ItemLocation for a bag slot, or nil.
@@ -1071,12 +1097,13 @@ function Posting.VendorPaysMore(itemID, price, vendorPrice)
     return net <= vendorPrice
 end
 
-function Posting:GetLossFloor(itemID, unitCost)
+function Posting:GetLossFloor(itemID, unitCost, held)
     local vendorPrice = Util.GetVendorSellPrice(itemID)
 
     local floor, reason = unitCost, unitCost and "cost" or nil
 
-    if vendorPrice and (not floor or vendorPrice > floor) then
+    if vendorPrice and (not floor or vendorPrice > floor)
+            and Posting.VendorPriceFor(itemID, held) then
         floor, reason = vendorPrice, "vendor"
     end
 
@@ -1100,6 +1127,20 @@ local function PlainName(itemID)
         if ok and type(name) == "string" and name ~= "" then return name end
     end
     return "item " .. tostring(itemID)
+end
+
+--- A Sell row's name. While the game has not loaded the item (a scan loads
+--- thousands), the bag copy's own link still carries its name, so the row
+--- never reads "item 12345" (the owner's screenshot, 2026-11-29).
+function Posting.LabelFor(itemID, held)
+    local label = Util.GetItemLabel(itemID)
+    if label ~= L.Format("item %d", itemID) then return label end
+    local link = held and held.link
+    local ok, named = pcall(function()
+        return type(link) == "string" and link:find("|h%[[^%]]+%]|h") ~= nil
+    end)
+    if ok and named then return link end
+    return label
 end
 
 function Posting:IsIgnored(itemID)
@@ -1336,12 +1377,15 @@ function Posting:GetPostable(opts)
             local unitCost = analysis and analysis.costPerUnit
 
             local lossFloor, lossReason, vendorPrice =
-                self:GetLossFloor(itemID, unitCost)
+                self:GetLossFloor(itemID, unitCost, held)
 
             -- Worth more at a vendor than the auction house pays after its
             -- cut: it goes to the vendor pile, not this list. A price the
             -- player typed this session still lists.
-            local toVendor = not anyway and basis ~= "chosen" and Posting.VendorPaysMore(itemID, price, vendorPrice)
+            -- Not for a color the player unticked under "Vendor Price For:".
+            local toVendor = not anyway and basis ~= "chosen"
+                and Posting.VendorPriceFor(itemID, held)
+                and Posting.VendorPaysMore(itemID, price, vendorPrice)
             if toVendor and sellable and count and count > 0
                     and not (heldAll and not opts.showHeld) then
                 vendorPile = vendorPile + 1
@@ -1381,6 +1425,11 @@ function Posting:GetPostable(opts)
             -- A note stands in for a keep: dimmed, its why on the row.
             local noted = note ~= nil and sellable and count and count > 0
             if noted then heldAll = note end
+
+            -- Tradeskills' own waits (Keep Listed full, When Cheaper Wait,
+            -- usually sells for more): Show Waiting unticked hides these as
+            -- well as Butler's (a player's report, 2026-12-02).
+            local waiting = heldWaits and not noted or nil
 
             if sellable and count > 0 and (price or not needsPrice or noted)
                     and (opts.showHeld or noted or not heldAll) and (not toVendor or noted) then
@@ -1422,13 +1471,14 @@ function Posting:GetPostable(opts)
                     -- Left out of List all for the Sell tab's own reasons
                     -- (opts.showNoted), not another addon's keep.
                     noted = noted or nil,
+                    waiting = waiting,
                     kept = kept,
                     keptWhy = keptWhy,
                     -- The copy itself when it has a random suffix: the item
                     -- ID alone names only "Lead Band".
                     link = held and Util.LinkSuffix(held.link) and held.link or nil,
                     label = held and Util.LinkSuffix(held.link) and held.link
-                        or Util.GetItemLabel(itemID),
+                        or Posting.LabelFor(itemID, held),
                     -- The list whose rules it follows, for the row's tag,
                     -- and whether its own price on the Prices tab wins.
                     listName = listRule and listRule.name or nil,
@@ -2088,8 +2138,9 @@ function Posting:GetPriceFloor(itemID, byHand)
     -- Below what a vendor pays, selling it to a vendor is strictly better.
     -- Remembered for the session: this runs for every line, every second,
     -- at the auction house.
+    -- Not for a color the player unticked under "Vendor Price For:".
     local sellPrice = Util.GetVendorSellPrice(itemID)
-    if sellPrice and sellPrice > 0 then
+    if sellPrice and sellPrice > 0 and Posting.VendorPriceFor(itemID) then
         floor, why, kind = sellPrice, L["a vendor pays more than that"], "vendor"
     end
 

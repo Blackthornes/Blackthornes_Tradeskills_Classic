@@ -216,4 +216,15 @@ check("without lists it says why", none == nil and why == "Shopping lists aren't
 
 check("disenchants counted for the odds", Shuffle.BrokenSoFar() == 9)
 
+-- A Bind on Pickup item never sells on the auction house, even with a price
+-- on file: only a vendor takes it.
+do
+    local BOUND = 4242
+    market[BOUND], vendors[BOUND] = 900, 9
+    ns.Util.IsBoundOnPickup = function(itemID) return itemID == BOUND end
+    local ah, vendor = Shuffle:Prices(BOUND)
+    check("a bind on pickup item has no auction price", not ah and vendor == 9)
+    ns.Util.IsBoundOnPickup = nil
+end
+
 print(("\n%d checks passed"):format(checks))

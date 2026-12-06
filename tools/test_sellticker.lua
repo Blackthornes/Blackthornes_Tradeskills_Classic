@@ -217,6 +217,51 @@ Fire("BAG_UPDATE_DELAYED")
 check("away from the auction house nothing is asked", #waiting, 0)
 ns.Scanner.isAuctionHouseOpen = true
 
+-- The wait labels (2026-12-01): four times a second every Sell row's
+-- button had its words set again, changed or not. Now only when they
+-- change, read from the button itself, so words set some other way (a row
+-- filled again) are never mistaken for the ones wanted.
+print("")
+print("the buttons' words, four times a second")
+
+do
+    local function Button(text)
+        local button = { sets = 0, label = { text = text } }
+        function button.label:GetText() return self.text end
+        function button:SetText(value) self.sets = self.sets + 1; self.label.text = value end
+        return button
+    end
+
+    local row = Button("List")
+    for _ = 1, 8 do UI.ApplyWaitLabel(row, "List") end
+    check("the same words eight times set nothing", row.sets, 0)
+    check("and the button says them", row.label.text, "List")
+
+    UI.ApplyWaitLabel(row, "List", 2.4, "busy")
+    check("a wait is shown", row.label.text, "3s")
+    UI.ApplyWaitLabel(row, "List", 2.2, "busy")
+    UI.ApplyWaitLabel(row, "List", 2.1, "busy")
+    check("the same second is set once", row.sets, 1)
+    check("and marked as waiting, with its reason", row.waitingLabel == true and row.waitTip, "busy")
+    UI.ApplyWaitLabel(row, "List", 1.9, "busy")
+    check("the next second is set", row.label.text == "2s" and row.sets, 2)
+    UI.ApplyWaitLabel(row, "List")
+    check("the wait over, its own words are back", row.label.text == "List" and row.sets, 3)
+    check("and it no longer waits", row.waitingLabel == false and row.waitTip, nil)
+
+    -- Words put on the button some other way are seen, not assumed.
+    row:SetText("Check Price")
+    UI.ApplyWaitLabel(row, "List")
+    check("words set elsewhere are put right", row.label.text, "List")
+
+    -- A button with no label to read is set every time, as before.
+    local plain = { sets = 0 }
+    function plain:SetText() self.sets = self.sets + 1 end
+    UI.ApplyWaitLabel(plain, "List")
+    UI.ApplyWaitLabel(plain, "List")
+    check("a button that can't be read is set each time", plain.sets, 2)
+end
+
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end
 
 print(("\n%d passed, %d failed"):format(passed, failed))

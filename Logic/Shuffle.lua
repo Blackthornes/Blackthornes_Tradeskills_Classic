@@ -70,8 +70,10 @@ function Shuffle:Prices(itemID, cache)
     vendor = tonumber(vendor)
     if vendor and vendor <= 0 then vendor = nil end
 
+    -- A grey, or a Bind on Pickup item, never goes to the auction house.
+    local bound = ns.Util and ns.Util.IsBoundOnPickup and ns.Util.IsBoundOnPickup(itemID) == true
     local auction
-    if Quality(itemID) ~= 0 then
+    if Quality(itemID) ~= 0 and not bound then
         local ok, market = pcall(ns.Prices.GetValue, ns.Prices, itemID)
         if ok and type(market) == "number" and market > 0 then
             local fine, net = pcall(ns.Profit.NetFromListing, ns.Profit, itemID, market)

@@ -70,6 +70,15 @@ local function GreyQueueFromSell(widgets, on)
     box:EnableMouse(on and true or false)
 end
 
+-- "Overcutting:" only works with List At: Cheapest Listing, so it is
+-- greyed and takes no clicks while Average Price is picked.
+local function GreyOvercutting(widgets, average)
+    local box, row = widgets.overcutting, widgets.overcuttingRow
+    if not box then return end
+    if row then row:SetAlpha(average and 0.4 or 1) else box:SetAlpha(average and 0.4 or 1) end
+    box:EnableMouse(not average)
+end
+
 -- "Prefer TSM Prices:" only means something while TSM Prices is on, so it
 -- is greyed and takes no clicks while that is off.
 local function GreyPreferTSM(widgets, tsmOn)
@@ -593,6 +602,23 @@ local function Build(outer)
 
     CreateSection(pages.pricing, 1, L["AUCTION PRICES"])
 
+    -- List At (the owner said build it, 2026-11-29, from a mockup):
+    -- Cheapest Listing (the start) or Average Price. Saved as `listAt`.
+    -- Overcutting only works with Cheapest Listing, so it greys out.
+    local listAtRow = CreateRow(pages.pricing, 1, L["List At:"],
+        L["Cheapest Listing matches the lowest price up now. Average Price lists at what it usually sells for in your scans. When others ask more, it lists at their price. Others selling for less sell first."])
+
+    widgets.listAt = Widgets.CreateDropdown(listAtRow, {
+        { text = L["Cheapest Listing"], value = "cheapest" },
+        { text = L["Average Price"], value = "average" },
+    }, function(value)
+        Config:Set("listAt", value)
+        GreyOvercutting(widgets, value == "average")
+        UI:RefreshActiveTab()
+        if ns.PostPanel and ns.PostPanel.Refresh then ns.PostPanel:Refresh() end
+    end, { width = 140 })
+    widgets.listAt:SetPoint("TOPLEFT", CONTROL_X, 0)
+
     local undercutRow = CreateRow(pages.pricing, 1, L["Undercut By:"],
         L["How far under the cheapest listing you post. Set 0 to match it."])
 
@@ -619,6 +645,7 @@ local function Build(outer)
         if ns.PostPanel and ns.PostPanel.Refresh then ns.PostPanel:Refresh() end
     end, false)
     widgets.overcutting:SetPoint("TOPLEFT", CONTROL_X, -2)
+    widgets.overcuttingRow = overcutRow
 
     local cutRow = CreateRow(pages.pricing, 1, L["Auction House Cut:"],
         L["The share of each sale the auction house keeps."])
@@ -784,6 +811,16 @@ local function Build(outer)
         UI:RefreshActiveTab()
     end, true)
     widgets.altCrafts:SetPoint("TOPLEFT", CONTROL_X, -2)
+
+    local outOfCraftsRow = CreateRow(pages.queue, 1, L["Keep Kept Items Out of Crafts:"],
+        L["Your queue won't use what you keep on this character."])
+
+    widgets.keepOutOfCrafts = Widgets.CreateCheckbox(outOfCraftsRow, L["On"], function(checked)
+        if ns.KeepHere then ns.KeepHere:SetOutOfCrafts(checked) end
+        if ns.Queue and ns.Queue.Notify then ns.Queue:Notify() end
+        UI:RefreshActiveTab()
+    end, false)
+    widgets.keepOutOfCrafts:SetPoint("TOPLEFT", CONTROL_X, -2)
 
     local followRow = CreateRow(pages.queue, 1, L["Goals Follow the Queue:"],
         L["With Farmer, goals from Set Goal change with the queue."])
@@ -954,6 +991,38 @@ local function Build(outer)
         UI:RefreshActiveTab()
     end, false)
     widgets.vendorAuction:SetPoint("TOPLEFT", CONTROL_X, -2)
+
+    -- A player asked (2026-11-28): the vendor price check only for the
+    -- colors ticked. Saved as `vendorPriceFor`, the quality numbers ticked
+    -- ("1234", all four, to start). Grey has no box: it always goes to a
+    -- vendor. See Posting.VendorPriceFor.
+    local vendorForRow = CreateRow(pages.auction, 1, L["Vendor Price For:"],
+        L["Items of these colors won't list on the auction house when a vendor pays more. Grey items always go to a vendor."])
+    local QUALITY_HEX = { "ffffff", "1eff00", "0070dd", "a335ee" }
+    local function QualityWords(quality, words)
+        local r, g, b = Util.GetQualityColor(quality)
+        local hex = r and string.format("%02x%02x%02x",
+            math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+            or QUALITY_HEX[quality]
+        return "|cff" .. hex .. words .. "|r"
+    end
+    widgets.vendorPriceFor = {}
+    local function SaveVendorPriceFor()
+        local picked = ""
+        for quality = 1, 4 do
+            if widgets.vendorPriceFor[quality]:GetChecked() then picked = picked .. quality end
+        end
+        Config:Set("vendorPriceFor", picked)
+        UI:RefreshActiveTab()
+    end
+    local vendorForX = CONTROL_X
+    for quality, key in ipairs({ "White", "Green", "Blue", "Purple" }) do
+        local box = Widgets.CreateCheckbox(vendorForRow, QualityWords(quality, L[key]),
+            SaveVendorPriceFor, true)
+        box:SetPoint("TOPLEFT", vendorForX, -2)
+        vendorForX = vendorForX + box:GetWidth() + 12
+        widgets.vendorPriceFor[quality] = box
+    end
 
     -- Asked 2026-10-11: the real cost of many could run far past the estimate.
     local buyWarnRow = CreateRow(pages.auction, 1, L["Warn When Price Is Higher:"],
@@ -1601,6 +1670,12 @@ local function Build(outer)
         L["Shows which professions use a material and how many of your recipes need it. Hold Shift for the recipe names."])
 
     widgets.usedInTooltips = ShiftDropdown(usedInTipRow, "usedin", "tooltipUsedIn")
+
+    -- A Discord ask (2026-12-04): the Sell list's "Worth more as" line.
+    local worthMoreTipRow = CreateRow(pages.tooltips, 1, L["Worth More As on Tooltips:"],
+        L["On a material, shows a craft you know that is worth more than selling it."])
+
+    widgets.worthMoreTooltips = ShiftDropdown(worthMoreTipRow, "worthmore", "tooltipWorthMore")
 
     CreateSection(pages.look, 1, L["SHOWN IN THE GAME"])
     -- Its own row (a player's report, 2026-10-09): beside the tick box it
@@ -2994,9 +3069,12 @@ local function Refresh()
     widgets.mouseWheel:SetChecked(Config:Get("mouseWheelListing") == true)
     widgets.saleTotal:SetChecked(Config:Get("saleTotal") == true)
     widgets.overcutting:SetChecked(Config:Get("overcutting") == true)
+    widgets.listAt:SetValue(Config:Get("listAt") == "average" and "average" or "cheapest", true)
+    GreyOvercutting(widgets, Config:Get("listAt") == "average")
     widgets.subCrafts:SetChecked(Config:Get("autoQueueSubCrafts") ~= false)
     widgets.freeSpaceFirst:SetChecked(Config:Get("craftFreesSpaceFirst") ~= false)
     widgets.altCrafts:SetChecked(Config:Get("suggestOtherCharacters") ~= false)
+    widgets.keepOutOfCrafts:SetChecked(ns.KeepHere and ns.KeepHere:OutOfCrafts() or false)
     widgets.followGoals:SetChecked(Config:Get("farmerGoalsFollowQueue") ~= false)
     widgets.shareQueue:SetChecked(Config:Get("queueAltCrafting") == true)
     widgets.queueMail:SetChecked(Config:Get("queueMailPanel") ~= false)
@@ -3007,6 +3085,11 @@ local function Refresh()
     widgets.sellMarked:SetChecked(Config:Get("sellMarkedButton") ~= false)
     widgets.fillBuy:SetChecked(Config:Get("fillBuyQuantity") ~= false)
     widgets.vendorAuction:SetChecked(Config:Get("vendorItemsOnAuction") == true)
+    local vendorFor = Config:Get("vendorPriceFor")
+    if type(vendorFor) ~= "string" then vendorFor = "1234" end
+    for quality = 1, 4 do
+        widgets.vendorPriceFor[quality]:SetChecked(vendorFor:find(tostring(quality), 1, true) ~= nil)
+    end
     local buyWarn = Config:Get("buyWarnPercent")
     Put(widgets.buyWarn, type(buyWarn) == "number" and buyWarn or 25)
     local disenchanterBox = widgets.disenchanter.editBox
@@ -3038,6 +3121,7 @@ local function Refresh()
     if widgets.crateTooltips then ShowShiftMode(widgets.crateTooltips) end
     ShowShiftMode(widgets.boughtTooltips)
     ShowShiftMode(widgets.usedInTooltips)
+    ShowShiftMode(widgets.worthMoreTooltips)
     widgets.openWithShops:SetChecked(Config:Get("openWithShops") == true)
     widgets.openAtAuction:SetChecked(Config:Get("openAtAuction") ~= false)
     widgets.openAtProfessions:SetChecked(Config:Get("openAtProfessions") ~= false)

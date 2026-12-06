@@ -136,7 +136,7 @@ function DisenchantLog:Record(itemID, results, from)
 
     -- One bought to disenchant has been (Logic/DisenchantBuys.lua).
     local buys = ns.DisenchantBuys
-    if buys and buys.Used then pcall(buys.Used, buys, itemID, 1) end
+    if buys and buys.Used then pcall(buys.Used, buys, itemID, 1, results, false) end
 
     local log = self:GetTable()
     local band, newFinds = DisenchantLog.Add(log.bands, facts.key, results)
@@ -492,6 +492,34 @@ function DisenchantLog:AimAtLocked()
     if itemID then aimed = { itemID = itemID, from = "locked", at = Now() } end
 end
 
+-- How soon after a click the game's "cannot be disenchanted" answer still
+-- belongs to that item.
+local REFUSE_WINDOW = 5
+
+--- The game's own words for an item it will not disenchant, in the
+--- client's language.
+local function RefusedWords()
+    local words = {}
+    for _, key in ipairs({ "SPELL_FAILED_CANT_BE_DISENCHANTED", "ERR_CANT_BE_DISENCHANTED" }) do
+        local text = _G[key]
+        if type(text) == "string" and text ~= "" then words[text] = true end
+    end
+    return words
+end
+
+--- The game said the item just clicked cannot be disenchanted: remember it,
+--- so it is never offered for disenchanting again.
+function DisenchantLog:OnUIError(_, _, message)
+    if not aimed or Now() - aimed.at > REFUSE_WINDOW then return end
+    local ok, text = pcall(function() return message .. "" end)
+    if not ok or not RefusedWords()[text] then return end
+    local itemID = aimed.itemID
+    aimed = nil
+    if ns.Disenchant and ns.Disenchant:NoteRefused(itemID) then
+        if ns.UI and ns.UI.RefreshActiveTab then pcall(ns.UI.RefreshActiveTab, ns.UI) end
+    end
+end
+
 --- The disenchantable item in the bags with this name, if there is one.
 function DisenchantLog:FindInBags(name)
     if type(name) ~= "string" or name == "" then return nil end
@@ -771,6 +799,7 @@ function DisenchantLog:OnEnable()
     ns.RegisterEvent(self, "LOOT_READY", self.OnLootReady)
     ns.RegisterEvent(self, "LOOT_OPENED", self.OnLootReady)
     ns.RegisterEvent(self, "BAG_UPDATE_DELAYED", self.OnBagsChanged)
+    ns.RegisterEvent(self, "UI_ERROR_MESSAGE", self.OnUIError)
 
     -- Watch bag clicks without replacing them: hooksecurefunc runs after
     -- Blizzard's own call and changes nothing about it.

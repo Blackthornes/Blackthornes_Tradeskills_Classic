@@ -33,6 +33,16 @@ local ALL = "all"
 
 --- The book's (English) name for one of the character's professions. The
 --- client names them in its own language, and the book in English.
+--- The character's professions, Cooking and First Aid with them (the
+--- game's own list leaves those two out on Forever, 2026-12-03).
+local function Learned()
+    local recipes = ns.Recipes
+    if not recipes then return {} end
+    if recipes.GetLearnedWithSecondary then return recipes:GetLearnedWithSecondary() end
+    if recipes.GetLearnedProfessions then return recipes:GetLearnedProfessions() end
+    return {}
+end
+
 local function BookName(profession)
     local recipes = ns.Recipes
     if recipes and type(recipes.EnglishProfessionName) == "function" then
@@ -133,6 +143,101 @@ function RecipeBookView.GraphLines(detail, graph)
 
     detail.note:SetText(rawget(graph, "kind") == "market"
         and L["Star this item to save its cheapest price every hour."] or "")
+end
+
+-- Every show of the view (the window opening on it, its tab or view
+-- picked) valued all of about 2,350 recipes again, though nothing they
+-- read had moved: 30 ms or more a time once the vendor lookups were fixed
+-- (a player's clip, 2026-12-02). The valued list is kept while what it is
+-- made from stands: the prices, the bags, the settings, the queue, the
+-- recipes known, a profession window, the vendors seen, the skill levels
+-- and the view's own choices. It is made again at least once a minute
+-- (KEEP_SECONDS) all the same. Each show gets its own copy of the list, as
+-- the sorter and filters reorder and trim it.
+RecipeBookView.KEEP_SECONDS = 60
+
+local function ListKey(state, opts, levels)
+    local skills = {}
+    for _, level in ipairs(levels or {}) do
+        skills[#skills + 1] = tostring(level.book) .. "=" .. tostring(level.profession.skillLevel)
+    end
+    local pins = ns.VendorPins
+    return table.concat({
+        tostring(state.profession), tostring(state.includeKnown), tostring(state.search), tostring(opts.order),
+        tostring(ns.Profit and ns.Profit.GetMethod and ns.Profit:GetMethod()),
+        tostring(ns.Prices and ns.Prices.changes), tostring(ns.Inventory and ns.Inventory.changes),
+        tostring(ns.Config and ns.Config.changes), tostring(ns.Queue and ns.Queue.version),
+        tostring(ns.Recipes and ns.Recipes.windowGeneration),
+        tostring(ns.Recipes and ns.Recipes.Count and ns.Recipes:Count()),
+        tostring(ns.RecipeBook.merged), tostring(pins and pins.version), tostring(ns.db),
+        table.concat(skills, ","),
+        tostring(math.floor((time() or 0) / RecipeBookView.KEEP_SECONDS)),
+    }, "|")
+end
+
+-- Recipes valued per frame slice while a view first shows (as the other
+-- tabs' lists, 4 ms).
+RecipeBookView.SLICE_MS = 4
+
+local function ListOpts(state, opts)
+    return {
+        profession = state.profession ~= ALL and state.profession or nil,
+        includeKnown = state.includeKnown,
+        search = state.search,
+        order = opts.order,
+    }
+end
+
+--- The kept list, or nil while it is valued over frames (`spread`, when
+--- the view or its tab was just picked): `onReady` runs once it is done.
+--- Valuing every recipe in one frame stalled the first show of Learn Next
+--- after a /reload (a Discord report, 2026-12-04).
+local function ListKept(state, opts, levels, spread, onReady)
+    local key = ListKey(state, opts, levels)
+    local take = state.takeKept
+    state.takeKept = nil
+    if state.building then
+        if state.building.key == key then return nil end
+        state.building.worker:Cancel()
+        state.building = nil
+    end
+    if not ((take or state.keptKey == key) and state.keptRows) then
+        local RecipeBook = ns.RecipeBook
+        if spread and Util and type(Util.NewWorker) == "function" and RecipeBook.BeginList then
+            local job = RecipeBook:BeginList(ListOpts(state, opts))
+            local building = { key = key }
+            building.worker = Util.NewWorker({
+                budgetMs = RecipeBookView.SLICE_MS,
+                onItem = function(recipeID)
+                    if state.building ~= building then return end
+                    -- Hidden (another view, tab or the window shut): the next
+                    -- show builds afresh.
+                    if state.stillShowing and not state.stillShowing() then
+                        state.building = nil
+                        building.worker:Cancel()
+                        return
+                    end
+                    RecipeBook:ListOne(job, recipeID)
+                end,
+                onDone = function()
+                    if state.building ~= building then return end
+                    state.building = nil
+                    -- Kept as of when the walk began; the draw takes it.
+                    state.keptRows, state.keptKey = RecipeBook:FinishList(job), key
+                    state.takeKept = true
+                    onReady()
+                end,
+            })
+            state.building = building
+            building.worker:Start(job.items)
+            return nil
+        end
+        state.keptRows = RecipeBook:List(ListOpts(state, opts))
+        state.keptKey = key
+    end
+    local rows = {}
+    for index, entry in ipairs(state.keptRows) do rows[index] = entry end
+    return rows
 end
 
 local function NewView(opts)
@@ -594,6 +699,12 @@ local function NewView(opts)
         if #where > LEARN_LINES then
             shown[LEARN_LINES] = L.Format("and %d more places", #where - LEARN_LINES + 1)
         end
+        -- A specialty not picked yet: say which one it needs, first.
+        local needs = entry.needs and ns.LearnNext and ns.LearnNext.SpecialtyName(entry.needs)
+        if needs then
+            table.insert(shown, 1, L.Format("Needs %s.", needs))
+            if #shown > LEARN_LINES + 1 then table.remove(shown) end
+        end
         detail.learn:SetText(#shown > 0 and table.concat(shown, "\n") or L["Not known yet."])
         detail.note:SetText("")
     end
@@ -608,10 +719,8 @@ local function NewView(opts)
         local options = { { value = ALL, text = L["All professions"] } }
         local mine, first = {}, nil
 
-        if ns.Recipes and ns.Recipes.GetLearnedProfessions then
-            for _, profession in ipairs(ns.Recipes:GetLearnedProfessions()) do
-                mine[BookName(profession)] = true
-            end
+        for _, profession in ipairs(Learned()) do
+            mine[BookName(profession)] = true
         end
 
         for _, name in ipairs(ns.RecipeBook:GetProfessions()) do
@@ -634,11 +743,42 @@ local function NewView(opts)
         return options, first
     end
 
-    function instance.Refresh()
+    --- Share a pick with My Crafts and All Recipes (the Profit tab's copy
+    --- only, 2026-11-27).
+    local function SharePick(value)
+        local Profit = ns.Profit
+        if not (opts.shareProfession and Profit and Profit.PickProfession) then return end
+        Profit.PickProfession(value ~= ALL and value or nil)
+        state.pickSeen = (Profit.PickedProfession())
+    end
+
+    --- Take the profession picked on My Crafts or All Recipes, once per
+    --- pick. One this list does not offer leaves it where it was.
+    local function AdoptPickedProfession(options)
+        local Profit = ns.Profit
+        if not (opts.shareProfession and Profit and Profit.PickedProfession) then return end
+        local version, english = Profit.PickedProfession()
+        if version == (state.pickSeen or 0) then return end
+        state.pickSeen = version
+
+        local value = english == false and ALL or nil
+        if english then
+            for _, option in ipairs(options) do
+                if option.value == english and not option.header then value = english end
+            end
+        end
+        if value and value ~= state.profession then
+            state.profession = value
+            state.selected = nil
+        end
+    end
+
+    function instance.Refresh(spread)
         if not widgets.list or not ns.RecipeBook then return end
 
         local options, first = ProfessionOptions()
         widgets.profession:SetOptions(options)
+        AdoptPickedProfession(options)
         if state.profession == nil then state.profession = first or ALL end
         widgets.profession:SetValue(state.profession)
         if widgets.method then
@@ -650,11 +790,9 @@ local function NewView(opts)
         -- The character's skill in each profession, for the SKILL column.
         state.skills = {}
         local levels = {}
-        if ns.Recipes and ns.Recipes.GetLearnedProfessions then
-            for _, profession in ipairs(ns.Recipes:GetLearnedProfessions()) do
-                state.skills[BookName(profession)] = profession.skillLevel
-                levels[#levels + 1] = { book = BookName(profession), profession = profession }
-            end
+        for _, profession in ipairs(Learned()) do
+            state.skills[BookName(profession)] = profession.skillLevel
+            levels[#levels + 1] = { book = BookName(profession), profession = profession }
         end
 
         if widgets.skill then
@@ -670,12 +808,20 @@ local function NewView(opts)
             widgets.skill:SetText(table.concat(parts, "   ·   "))
         end
 
-        local rows = ns.RecipeBook:List({
-            profession = state.profession ~= ALL and state.profession or nil,
-            includeKnown = state.includeKnown,
-            search = state.search,
-            order = opts.order,
-        })
+        local rows = ListKept(state, opts, levels, spread, instance.Refresh)
+        if not rows then
+            -- Being valued over a few frames. A list drawn before stays up
+            -- until then; the first one says it is on its way.
+            if not state.drawnOnce then
+                widgets.list:SetData({})
+                widgets.empty:SetText(L["Working it out..."])
+                widgets.empty:SetShown(true)
+                widgets.summary:SetText("")
+                ShowNothing(widgets.detail)
+            end
+            return
+        end
+        state.drawnOnce = true
         -- Have Skill and Learn From (the Level Up tab's copy only): the same
         -- test as its LEARN NEXT line, with each way's count in the menu.
         local filteredOut = false
@@ -688,9 +834,11 @@ local function NewView(opts)
             end
             local before = #rows
             local counts
-            rows, counts = ns.LearnNext.Filter(rows, { haveSkill = state.haveSkill, learnFrom = state.learnFrom })
+            rows, counts = ns.LearnNext.Filter(rows, { haveSkill = state.haveSkill,
+                hideBound = state.hideBound, learnFrom = state.learnFrom })
             filteredOut = before > 0 and #rows == 0
             widgets.haveSkill:SetChecked(state.haveSkill)
+            widgets.hideBound:SetChecked(state.hideBound)
             widgets.learnFrom:SetOptions(widgets.learnFromOptions(counts))
             widgets.learnFrom:SetValue(state.learnFrom)
         end
@@ -758,6 +906,7 @@ local function NewView(opts)
             if profession:lower():find(needle, 1, true) then
                 state.profession = profession
                 state.selected = nil
+                SharePick(profession)
                 return
             end
         end
@@ -830,8 +979,18 @@ local function NewView(opts)
         haveSkill:HookScript("OnLeave", function() GameTooltip:Hide() end)
         widgets.haveSkill = haveSkill
 
+        -- Hide Bind on Pickup (2026-12-05), the same saved choice as the
+        -- LEARN NEXT line's.
+        local hideBound = Widgets.CreateCheckbox(view, L["Hide Bind on Pickup"], function(checked)
+            state.hideBound = checked and true or false
+            if ns.Config then ns.Config:Set("levelUpHideBound", state.hideBound) end
+            instance.Refresh()
+        end, state.hideBound)
+        hideBound:SetPoint("LEFT", haveSkill, "RIGHT", 16, 0)
+        widgets.hideBound = hideBound
+
         local label = Theme.CreateLabel(view, "small", "text", "LEFT")
-        label:SetPoint("LEFT", haveSkill, "RIGHT", 16, 0)
+        label:SetPoint("LEFT", hideBound, "RIGHT", 16, 0)
         label:SetText(L["Learn From:"])
         widgets.learnFromLabel = label
 
@@ -857,6 +1016,7 @@ local function NewView(opts)
     ReadFilters = function()
         local LearnNext = ns.LearnNext
         state.haveSkill = ns.Config ~= nil and ns.Config:Get("levelUpHaveSkill") == true
+        state.hideBound = ns.Config ~= nil and ns.Config:Get("levelUpHideBound") == true
         local from = ns.Config and ns.Config:Get("levelUpLearnFrom")
         local known = from == "any"
         for _, choice in ipairs(LearnNext.LEARN_FROM) do
@@ -867,6 +1027,9 @@ local function NewView(opts)
 
     --- Fill `view`, a frame covering a tab below its view switch.
     function instance.Build(view)
+        state.stillShowing = function()
+            return type(view.IsVisible) ~= "function" or view:IsVisible() == true
+        end
         -- Before any row or heading is laid out: they read these widths.
         -- PROFIT carries its longest way tag, in this client's words.
         local tag, widest = "", -1
@@ -891,6 +1054,7 @@ local function NewView(opts)
             function(value)
                 state.profession = value
                 state.selected = nil
+                SharePick(value)
                 instance.Refresh()
             end, { width = 150 })
         profession:SetPoint("TOPLEFT", 8, -8)
@@ -1086,7 +1250,7 @@ RecipeBookView.New = NewView
 -- The Profit tab's copy, which /bts recipes and the Settings button open.
 -- It shows your skill above the list too, so a recipe's SKILL reads
 -- against it on either tab.
-local main = NewView({ showSkill = true, methodChoice = true })
+local main = NewView({ showSkill = true, methodChoice = true, shareProfession = true })
 RecipeBookView.Build = main.Build
 RecipeBookView.Refresh = main.Refresh
 RecipeBookView.SetProfession = main.SetProfession
@@ -1131,9 +1295,11 @@ function RecipeBookView.WithSwitch(spec)
         end
     end
 
-    local function RefreshView()
+    --- `spread`: the view or its tab was just picked, so Learn Next may
+    --- value its recipes over a few frames.
+    local function RefreshView(spread)
         if tab.view == "learn" then
-            learn.Refresh()
+            learn.Refresh(spread == true)
         elseif Extra(tab.view) then
             Extra(tab.view).refresh()
         else
@@ -1155,7 +1321,7 @@ function RecipeBookView.WithSwitch(spec)
 
         if strip and strip.Select then strip:Select(tab.view) end
 
-        RefreshView()
+        RefreshView(true)
     end
 
     -- The views are tabs along the top, as on Sales and Disenchanting (the

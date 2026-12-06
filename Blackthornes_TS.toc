@@ -70,6 +70,7 @@ Logic\VendorPins.lua
 Logic\LearnNext.lua
 Logic\Wishlist.lua
 Logic\RoadPlan.lua
+Logic\AltLevelUp.lua
 Logic\Welcome.lua
 Logic\Queue.lua
 Logic\QueueActions.lua
@@ -79,6 +80,7 @@ Logic\ListRules.lua
 Logic\AHBuys.lua
 Logic\LegacyBuy.lua
 Logic\DisenchantBuys.lua
+Logic\DisenchantLedger.lua
 Logic\MaterialFinder.lua
 Logic\MyAuctions.lua
 Logic\Crafting.lua
@@ -183,6 +185,7 @@ UI\Tab_Profit.lua
 UI\RoadView.lua
 UI\Tab_LevelUp.lua
 UI\Welcome.lua
+UI\DisenchantLedgerView.lua
 UI\Tab_Disenchanting.lua
 UI\Tab_Deals.lua
 UI\Tab_Queue.lua

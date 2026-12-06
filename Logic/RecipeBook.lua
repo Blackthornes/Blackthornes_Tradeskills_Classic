@@ -93,6 +93,9 @@ local FOREVER_SKILLS = {
     ["raptor hide belt"] = 140,
     ["raptor hide harness"] = 140,
     ["green whelp armor"] = 150,
+    -- A player saw its trainer ask for 225 (2026-11-21), where the
+    -- estimate said 205.
+    ["rugged armor kit"] = 225,
 }
 
 -- Required skills read from recipe items' tooltips, one read per item a
@@ -323,14 +326,40 @@ end
 function RecipeBook:IsCrafted(itemID)
     itemID = tonumber(itemID)
     if not itemID then return false end
-    if not self.made then
-        local made = {}
-        for _, record in pairs((self:GetAll())) do
-            if record.outputItemID then made[record.outputItemID] = true end
-        end
-        self.made = made
-    end
+    self:MadeIndex()
     return self.made[itemID] == true
+end
+
+--- Every item a recipe makes, and the professions that make it, read once.
+function RecipeBook:MadeIndex()
+    if not self.made then
+        local made, madeBy = {}, {}
+        for _, record in pairs((self:GetAll())) do
+            local out = record.outputItemID
+            if out then
+                made[out] = true
+                if record.skillLineID then
+                    -- Under the Classic line: a recipe an enchanter's own
+                    -- window showed carries 2940, not 333 (a player's
+                    -- report, 2026-12-05: Dreambough Wand back on the
+                    -- Disenchanting tab).
+                    madeBy[out] = madeBy[out] or {}
+                    madeBy[out][RecipeBook.ClassicLine(record.skillLineID)] = true
+                end
+            end
+        end
+        self.made, self.madeBy = made, madeBy
+    end
+    return self.made, self.madeBy
+end
+
+--- Is this item made by this profession (its skill line, 333 or 2940 for
+--- Enchanting)? Any recipe in the book or seen in a window.
+function RecipeBook:IsMadeBy(itemID, skillLineID)
+    itemID = tonumber(itemID)
+    if not itemID then return false end
+    local _, madeBy = self:MadeIndex()
+    return madeBy[itemID] ~= nil and madeBy[itemID][RecipeBook.ClassicLine(skillLineID)] == true
 end
 
 --- One recipe by ID, or nil.
@@ -900,6 +929,32 @@ end
 -- The list
 --------------------------------------------------------------------------------
 
+--- The specialty a recipe needs that the character playing lacks: its
+--- key while the character has picked none of that line yet, false when
+--- it picked another (the recipe can never be learned here), nil when it
+--- needs none or the right one. The same test as Road to 300's (a Discord
+--- report, 2026-12-03: a Goblin Engineer saw Gnomish recipes here).
+local function SpecialtyNeeded(record)
+    local learn = ns.LearnNext
+    if not (learn and learn.NeedsSpecialty and learn.HasSpecialty) then return nil end
+    local key = learn.NeedsSpecialty(record)
+    if not key or learn.HasSpecialty(key) then return nil end
+    local row = learn.SPECIALTIES and learn.SPECIALTIES[key]
+    -- One built on another (Master Swordsmith on Weaponsmith) is still open
+    -- to a character with that one and none of the others built on it: a
+    -- Weaponsmith with no master pick lost every master recipe here
+    -- (found 2026-12-04).
+    if row and row[4] and learn.HasSpecialty(row[4]) then
+        for other, more in pairs(learn.SPECIALTIES) do
+            if other ~= key and more[4] == row[4] and learn.HasSpecialty(other) then return false end
+        end
+        return key
+    end
+    if row and learn.HasAnySpecialty and learn.HasAnySpecialty(row[1]) then return false end
+    return key
+end
+RecipeBook.SpecialtyNeeded = SpecialtyNeeded
+
 --- Recipes of one profession (or all), valued, for the Profit tab's
 --- Recipes to learn view.
 --
@@ -909,48 +964,85 @@ end
 -- @param opts.order  "skill" for the skill each needs, lowest first (the
 --   Level Up tab's order); otherwise the most profit first
 -- @return rows { recipeID, record, name, profession, skill, outputItemID,
---   value fields..., learn, known, knownBy }
+--   value fields..., learn, known, knownBy, needs (the specialty key it
+--   needs while none is picked) }
 function RecipeBook:List(opts)
+    local job = self:BeginList(opts)
+    for _, recipeID in ipairs(job.items) do self:ListOne(job, recipeID) end
+    return self:FinishList(job)
+end
+
+--- The list in three steps, so a view can value its recipes over several
+--- frames (Util.NewWorker): every row is one recipe valued, about 2,350
+--- for All professions. The first show of Learn Next after a /reload did
+--- all of it in one frame and stalled (a Discord report, 2026-12-04).
+--
+-- @return job, its `items` the recipe IDs to hand to ListOne in turn
+function RecipeBook:BeginList(opts)
     opts = opts or {}
-    local needle = opts.search and opts.search ~= "" and opts.search:lower() or nil
-
-    local rows = {}
-    for recipeID, record in pairs((self:GetAll())) do
-        if (not opts.profession or record.profession == opts.profession)
-            and (not needle or (record.name or ""):lower():find(needle, 1, true)) then
-            local knownBy = self:WhoKnows(record)
-            local known = self:KnowsIt(record, knownBy)
-
-            if opts.includeKnown or not known then
-                local value = self:Value(record)
-                local learn = self:LearnFrom(record)
-
-                rows[#rows + 1] = {
-                    recipeID = recipeID,
-                    record = record,
-                    name = record.name or L.Format("recipe %s", recipeID),
-                    profession = record.profession,
-                    skill = record.skill,
-                    outputItemID = record.outputItemID,
-                    cost = value.cost,
-                    back = value.back,
-                    backWay = value.backWay,
-                    returns = value.returns,
-                    auction = value.returns and value.returns.auction or nil,
-                    disenchant = value.returns and value.returns.disenchant or nil,
-                    profit = value.profit,
-                    price = value.price,
-                    priceHow = value.priceHow,
-                    payback = value.payback,
-                    learn = learn,
-                    known = known,
-                    knownBy = knownBy,
-                }
-            end
+    local job = {
+        opts = opts,
+        needle = opts.search and opts.search ~= "" and opts.search:lower() or nil,
+        items = {},
+        rows = {},
+        all = (self:GetAll()),
+    }
+    for recipeID, record in pairs(job.all) do
+        if not opts.profession or record.profession == opts.profession then
+            job.items[#job.items + 1] = recipeID
         end
     end
+    return job
+end
 
-    if opts.order == "skill" then
+--- One recipe of a BeginList job: valued and kept when it belongs.
+function RecipeBook:ListOne(job, recipeID)
+    local record = job.all[recipeID]
+    if not record then return end
+    local opts, needle = job.opts, job.needle
+    if needle and not (record.name or ""):lower():find(needle, 1, true) then return end
+
+    local knownBy = self:WhoKnows(record)
+    local known = self:KnowsIt(record, knownBy)
+
+    local needs
+    if not known then needs = SpecialtyNeeded(record) end
+    if needs == false then return end
+    -- Another specialty of this line: never learnable here.
+    if not (opts.includeKnown or not known) then return end
+
+    local value = self:Value(record)
+    local learn = self:LearnFrom(record)
+
+    local rows = job.rows
+    rows[#rows + 1] = {
+        recipeID = recipeID,
+        record = record,
+        name = record.name or L.Format("recipe %s", recipeID),
+        profession = record.profession,
+        skill = record.skill,
+        outputItemID = record.outputItemID,
+        cost = value.cost,
+        back = value.back,
+        backWay = value.backWay,
+        returns = value.returns,
+        auction = value.returns and value.returns.auction or nil,
+        disenchant = value.returns and value.returns.disenchant or nil,
+        profit = value.profit,
+        price = value.price,
+        priceHow = value.priceHow,
+        payback = value.payback,
+        learn = learn,
+        known = known,
+        knownBy = knownBy,
+        needs = needs,
+    }
+end
+
+--- The rows of a BeginList job, in the order asked.
+function RecipeBook:FinishList(job)
+    local rows = job.rows
+    if job.opts.order == "skill" then
         -- A recipe whose skill is not known (one only a profession window
         -- has shown) goes after the rest.
         table.sort(rows, function(a, b)
@@ -990,6 +1082,20 @@ end
 
 local WAY_NAMES = { vendor = L["vendor"], auction = L["auction"], disenchant = L["disenchant"] }
 
+--- "Mira Ashvale (Tailoring 162)" for the alt who can learn a recipe now,
+--- "Mira Ashvale at Tailoring 115 (has 98)" when none can yet; nil when no
+--- alt the character playing can mail has the profession and lacks it.
+function RecipeBook:CanLearnText(record)
+    local alts = ns.AltLevelUp
+    if not (alts and alts.CanLearn) then return nil end
+    local best = alts:CanLearn(record)[1]
+    if not best then return nil end
+    if best.short then
+        return L.Format("%s at %s %d (has %d)", best.name, best.profession, tonumber(record.skill) or 0, best.skill)
+    end
+    return L.Format("%s (%s %d)", best.name, best.profession, best.skill)
+end
+
 --- Lines for a recipe item's tooltip, in ItemTooltip's `{ label, value }`
 --- shape. Nothing for an item that teaches no recipe the book knows.
 function RecipeBook:TooltipLines(itemID)
@@ -1026,6 +1132,11 @@ function RecipeBook:TooltipLines(itemID)
     else
         lines[#lines + 1] = { L["Known by"], L["nobody on this account"], color = "warn" }
     end
+
+    -- The alt who could learn it (2026-11-27): the one Butler's "Mail
+    -- Recipes to Who Can Learn Them:" would mail it to.
+    local canLearn = self:CanLearnText(record)
+    if canLearn then lines[#lines + 1] = { L["Can Learn"], canLearn } end
 
     local value = self:Value(record, itemID)
 

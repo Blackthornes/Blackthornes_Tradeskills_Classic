@@ -33,7 +33,9 @@ local COPPER_ICON = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t"
 --                { icons = true } shows the game's coin icons for g, s and c,
 --                { parts = 1 or 2 } at most that many coins, counted from the
 --                largest, rounded to the last one shown ("12g 35s" for
---                12g 34s 56c): for a narrow cell, see Theme.SetMoneyText
+--                12g 34s 56c): for a narrow cell, see Theme.SetMoneyText,
+--                { tint = "ffRRGGBB" } colours the numbers and the minus sign,
+--                leaving the coin letters their own colours (Util.ProfitMoney)
 function Util.FormatMoney(copper, opts)
     if copper == nil then
         return "|c" .. ns.COLORS.muted .. "--|r"
@@ -66,9 +68,15 @@ function Util.FormatMoney(copper, opts)
         g, s, c = "g", "s", "c"
     end
 
+    local tint = not opts.noColor and opts.tint or nil
+    local function N(number)
+        if tint then return "|c" .. tint .. number .. "|r" end
+        return number
+    end
+
     local parts = {}
     if gold > 0 then
-        parts[#parts + 1] = Util.Comma(gold) .. g
+        parts[#parts + 1] = N(Util.Comma(gold)) .. g
     end
 
     -- Past a few hundred gold the copper column is noise, not precision.
@@ -84,21 +92,33 @@ function Util.FormatMoney(copper, opts)
     -- ("1g 05s 00c", "8s 00c", "45c"): one shape for every amount, so a
     -- right-aligned column lines its coins up (a player's request, 2026-10-07).
     if showSilver and (silver > 0 or gold > 0) then
-        parts[#parts + 1] = (gold > 0 and ("%02d"):format(silver) or tostring(silver)) .. s
+        parts[#parts + 1] = N(gold > 0 and ("%02d"):format(silver) or tostring(silver)) .. s
     end
     if showCopper then
         if #parts > 0 then
-            parts[#parts + 1] = ("%02d"):format(copperPart) .. c
+            parts[#parts + 1] = N(("%02d"):format(copperPart)) .. c
         else
-            parts[#parts + 1] = copperPart .. c
+            parts[#parts + 1] = N(tostring(copperPart)) .. c
         end
     end
 
     local text = table.concat(parts, " ")
     if negative then
-        text = "-" .. text
+        text = N("-") .. text
     end
     return text
+end
+
+--- A profit with its numbers green above zero and red below; zero as it is.
+-- The coin letters keep their own colours. Takes FormatMoney's options.
+function Util.ProfitMoney(copper, opts)
+    if type(copper) ~= "number" then return Util.FormatMoney(copper, opts) end
+    local options = {}
+    for key, value in pairs(opts or {}) do options[key] = value end
+    if math.floor(math.abs(copper) + 0.5) > 0 then
+        options.tint = ns.COLORS and ns.COLORS[copper > 0 and "profit" or "loss"] or nil
+    end
+    return Util.FormatMoney(copper, options)
 end
 
 --- Split copper into the three fields Blizzard's auction price box wants.
@@ -188,6 +208,11 @@ end
 
 local workerFrame = CreateFrame("Frame", "BlackthornesTSWorkerFrame")
 local activeWorkers = {}
+local startCount = 0
+-- Which of the running workers takes the first turn this frame.
+local firstTurn = 0
+-- A copy of the list each frame, so a handler can start or cancel workers.
+local stepList = {}
 
 local workerProto = {}
 workerProto.__index = workerProto
@@ -198,6 +223,9 @@ function workerProto:Start(items)
     self.index = 0
     self.running = true
     self.startedAt = GetTime()
+    -- Its place in the round the frame steps the running workers in.
+    startCount = startCount + 1
+    self.startOrder = startCount
     activeWorkers[self] = true
     workerFrame:Show()
     return self
@@ -223,8 +251,12 @@ function workerProto:GetProgress()
     return Util.Clamp(self.index / total, 0, 1)
 end
 
-local function StepWorker(worker)
+-- `frameDeadline`: when the frame's time for every worker together is up.
+-- A worker stops at its own limit or the frame's, whichever comes first,
+-- and always handles at least one item, so none sits a frame out.
+local function StepWorker(worker, frameDeadline)
     local deadline = debugprofilestop() + worker.budgetMs
+    if frameDeadline and frameDeadline < deadline then deadline = frameDeadline end
     local items = worker.items
     local total = #items
 
@@ -255,19 +287,56 @@ local function StepWorker(worker)
     end
 end
 
+local function ByStart(a, b)
+    return (a.startOrder or 0) < (b.startOrder or 0)
+end
+
 workerFrame:SetScript("OnUpdate", function()
     if not next(activeWorkers) then
         workerFrame:Hide()
         return
     end
 
+    -- Step a copy of the list. A worker's handlers may start or cancel
+    -- workers (itself too), and adding a key to a table while pairs() walks
+    -- it raises "invalid key to 'next'".
+    local n = 0
     for worker in pairs(activeWorkers) do
-        if worker.running then
-            StepWorker(worker)
-        else
-            activeWorkers[worker] = nil
+        n = n + 1
+        stepList[n] = worker
+    end
+
+    -- One frame's time for all of them together: the largest limit among
+    -- those running. Each used to spend its own whole limit in the same
+    -- frame, a scan's 8 ms and a list's 4 on top of each other. One worker
+    -- alone spends what it always did.
+    local limit = 0
+    for i = 1, n do
+        local budget = stepList[i].budgetMs or 0
+        if budget > limit then limit = budget end
+    end
+    local frameDeadline = n > 1 and (debugprofilestop() + limit) or nil
+
+    -- In the order they started, a different one first each frame, so the
+    -- first turn's larger share goes round.
+    if n > 1 then
+        table.sort(stepList, ByStart)
+        firstTurn = firstTurn % n + 1
+    else
+        firstTurn = 1
+    end
+
+    for turn = 0, n - 1 do
+        local worker = stepList[(firstTurn - 1 + turn) % n + 1]
+        if activeWorkers[worker] then
+            if worker.running then
+                StepWorker(worker, frameDeadline)
+            else
+                activeWorkers[worker] = nil
+            end
         end
     end
+    for i = 1, n do stepList[i] = nil end
 end)
 
 workerFrame:Hide()
@@ -878,6 +947,25 @@ function Util.IsWholeSilver(price)
     if not Util.SilverOnly() then return type(price) == "number" and price >= 1 and price % 1 == 0 end
     return type(price) == "number" and price >= COPPER_PER_SILVER
         and price % COPPER_PER_SILVER == 0
+end
+
+--- A copy of a recipe's materials with the costliest line first, so a list
+--- cut short only ever hides the cheapest (a player asked, 2026-11-25).
+--- Lines with no price go last; ties keep the recipe's own order.
+function Util.CostliestFirst(list, key)
+    key = key or "lineCost"
+    local copy, order = {}, {}
+    for index, entry in ipairs(list or {}) do
+        copy[index] = entry
+        order[entry] = index
+    end
+    table.sort(copy, function(a, b)
+        local ca, cb = a[key], b[key]
+        if ca and cb and ca ~= cb then return ca > cb end
+        if (ca ~= nil) ~= (cb ~= nil) then return ca ~= nil end
+        return order[a] < order[b]
+    end)
+    return copy
 end
 
 --- A copy of a recipe's materials with the costliest line first, so a list

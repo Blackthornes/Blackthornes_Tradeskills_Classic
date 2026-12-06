@@ -134,6 +134,10 @@ function RecipeValue:ValueFor(recipeID)
     local recipe = ns.Recipes:GetAny(recipeID)
     if not recipe or not recipe.outputItemID then return nil end
 
+    -- Bind on Pickup: it can never be listed, so it has no market value.
+    local Util = ns.Util
+    if Util and Util.IsBoundOnPickup and Util.IsBoundOnPickup(recipe.outputItemID) == true then return nil end
+
     local value = ns.Prices:GetValue(recipe.outputItemID, "market")
 
     -- A stored zero is a price record that never saw a listing, not an item

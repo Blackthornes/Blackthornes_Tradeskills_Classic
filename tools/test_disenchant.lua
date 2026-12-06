@@ -53,6 +53,7 @@ local items = {
     [1010] = { 2, 31, "INVTYPE_RANGEDRIGHT", 2, 0, 50, "Lesser Mystic Wand" },
     [1011] = { 2, 26, "INVTYPE_RANGEDRIGHT", 2, 0, 50, "Dire Wand" },
     [1012] = { 2, 26, "INVTYPE_FEET", 4, 0, 50 },     -- green armour, level 26
+    [1014] = { 4, 66, "INVTYPE_LEGS", 4, 1, 50, "Ironfeather Leggings" }, -- epic past 60
 }
 
 C_Item = {
@@ -182,6 +183,28 @@ check("a level 33 blue gives a Small Glowing Shard", #blue == 1 and blue[1].item
 
 local epic = Disenchant:GetOutcomes(1004)
 check("a level 58 epic gives a Nexus Crystal", epic[1].itemID == NEXUS)
+
+-- An epic past item level 60 counts one Nexus Crystal until your own
+-- disenchants say more (the owner, 2026-11-29: Ironfeather Leggings showed
+-- "1-2x" and was valued at 1.5 crystals that nobody had seen).
+local legs = Disenchant:GetOutcomes(1014)
+check("an epic past level 60 gives one Nexus Crystal by default",
+    #legs == 1 and legs[1].itemID == NEXUS and legs[1].min == 1 and legs[1].max == 1)
+
+-- Once your own results for that kind of epic are enough, their average wins.
+local legsFacts = Disenchant:GetItemFacts(1014)
+local keptLog = ns.DisenchantLog
+ns.DisenchantLog = {
+    GetBand = function(_, key)
+        if key ~= "4:any:top" then return nil end
+        return { casts = 10, got = { [NEXUS] = { times = 10, total = 14, min = 1, max = 2 } } }
+    end,
+}
+local learnedLegs, learnedFacts = Disenchant:GetOutcomes(1014)
+check("your own disenchants can raise it (1.4 on average)",
+    learnedFacts.source == "yours" and learnedLegs[1].average == 1.4 and learnedLegs[1].max == 2)
+ns.DisenchantLog = keptLog
+check("item facts were read", legsFacts and legsFacts.quality == 4)
 
 print("\nvalue")
 

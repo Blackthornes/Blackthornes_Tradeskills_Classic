@@ -72,6 +72,12 @@ function CraftProfit.SellsFor(itemID, costEach)
         return nil
     end
 
+    -- Bind on Pickup: no copy can be listed, whatever price is on file.
+    if ns.Util and ns.Util.IsBoundOnPickup and ns.Util.IsBoundOnPickup(itemID) == true then
+        if vendor then return vendor, "vendor" end
+        return nil
+    end
+
     local net
     if ns.Profit then
         local price = Try(ns.Profit.ChoosePostPrice, ns.Profit, itemID, costEach)
@@ -233,9 +239,9 @@ local function Color(key, fallback)
     return (ns.COLORS and ns.COLORS[key]) or fallback
 end
 
-local function Money(copper)
+local function Money(copper, tint)
     if ns.Util and ns.Util.FormatMoney then
-        return ns.Util.FormatMoney(math.abs(copper), { short = true })
+        return ns.Util.FormatMoney(math.abs(copper), { short = true, tint = tint })
     end
     return tostring(math.floor(math.abs(copper) + 0.5)) .. "c"
 end
@@ -245,14 +251,17 @@ function CraftProfit.NoPrice()
     return "|c" .. Color("muted", "ff7a8089") .. L["No price"] .. "|r"
 end
 
---- A profit as the rows show it: "+5g 3s" green, "−2s" red.
+--- A profit as the rows show it: "+5g 3s" green, "−2s" red, the sign and
+-- the numbers both (the coin letters keep their own colours).
 function CraftProfit.SignedMoney(copper)
     if type(copper) ~= "number" then return CraftProfit.NoPrice() end
     if math.floor(math.abs(copper) + 0.5) == 0 then return Money(0) end
     if copper > 0 then
-        return "|c" .. Color("profit", "ff4fd18b") .. "+|r" .. Money(copper)
+        local tint = Color("profit", "ff4fd18b")
+        return "|c" .. tint .. "+|r" .. Money(copper, tint)
     end
-    return "|c" .. Color("loss", "ffe5604f") .. MINUS .. "|r" .. Money(copper)
+    local tint = Color("loss", "ffe5604f")
+    return "|c" .. tint .. MINUS .. "|r" .. Money(copper, tint)
 end
 
 --- The text for a recipe row's right column, or "No price".

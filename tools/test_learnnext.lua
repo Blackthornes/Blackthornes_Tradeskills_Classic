@@ -20,7 +20,7 @@
 
 -- Tests share one Lua state: every global set here is put back at the end.
 local GLOBALS = { "time", "GetTime", "UnitFactionGroup", "GetRealZoneText", "GetLocale",
-  "C_Map", "UiMapPoint", "C_SuperTrack", "TomTom" }
+  "C_Map", "UiMapPoint", "C_SuperTrack", "TomTom", "IsPlayerSpell" }
 local saved = {}
 for _, key in ipairs(GLOBALS) do saved[key] = _G[key] end
 
@@ -552,8 +552,36 @@ do
   check("Shadoweave stays with its own trainer", (LN:Place(weave) or {}).name, "Josephine Lister")
   local plain = { skillLineID = 197, skill = 235, trainerCost = 5000, name = "Runecloth Robe" }
   check("a plain Artisan recipe goes to the Artisan trainer", (LN:Place(plain) or {}).name, "Daryl Stack")
+  -- A specialist trains only those who have their specialty (2026-12-02:
+  -- Butler sent a leatherworker without Elemental to Brumn Winterhoof).
   local elemental = { skillLineID = 165, skill = 240, trainerCost = 5000, name = "Volcanic Leggings" }
-  check("a recipe only a specialist teaches still finds one", (LN:Place(elemental) or {}).name ~= nil, true)
+  UnitFactionGroup = function() return "Horde" end
+  zoneHere = "Arathi Highlands"
+  local spells = {}
+  IsPlayerSpell = function(id) return spells[id] == true end
+  LN.OnSpellsChanged()
+  check("no specialty: never sent to a specialist", LN:Place(elemental), nil)
+  spells[10660] = true -- Tribal
+  LN.OnSpellsChanged()
+  check("Tribal: sent to the Tribal trainer, not an Elemental or Dragonscale one",
+    (LN:Place(elemental) or {}).name, "Se'Jib")
+  spells = { [10658] = true } -- Elemental
+  LN.OnSpellsChanged()
+  check("Elemental: sent to the Elemental trainer", (LN:Place(elemental) or {}).name, "Brumn Winterhoof")
+  spells = { [10656] = true } -- Dragonscale
+  LN.OnSpellsChanged()
+  check("Dragonscale: sent to the Dragonscale trainer", (LN:Place(elemental) or {}).name, "Thorkaf Dragoneye")
+  spells = {}
+  LN.OnSpellsChanged()
+  local plainFrom = (LN:Place({ skillLineID = 165, skill = 175,
+    trainerCost = 2800, name = "Cured Thick Hide" }) or {}).name
+  check("a plain recipe still goes to a plain trainer", plainFrom == "Una" or plainFrom == "Hahrana Ironhide", true)
+  local gnomish = { skillLineID = 202, skill = 260, trainerCost = 5000, name = "Gnomish Battle Chicken" }
+  UnitFactionGroup = function() return "Alliance" end
+  zoneHere = "Ironforge"
+  check("no Gnomish: never sent to Tinkmaster Overspark", (LN:Place(gnomish) or {}).name ~= "Tinkmaster Overspark", true)
+  UnitFactionGroup = function() return "Horde" end
+  zoneHere = "Arathi Highlands"
   -- Orgrimmar's and Stormwind's weapon and armor crafters teach only a few
   -- Truesilver recipes on Forever (2026-11-22: Mithril Coif sent a Horde
   -- smith to Kelgruk Bloodaxe; only Brikk Keencraft teaches it).
@@ -561,6 +589,14 @@ do
   local coif = { skillLineID = 164, skill = 230, trainerCost = 15000, name = "Mithril Coif" }
   check("Mithril Coif is learned from Brikk Keencraft", (LN:Place(coif) or {}).name, "Brikk Keencraft")
   local plate = { skillLineID = 164, skill = 230, trainerCost = 15000, name = "Truesilver Breastplate" }
+  local function NotArmorer(record)
+    local name = (LN:Place(record) or {}).name
+    return name ~= "Okothos Ironrager" and name ~= "Shayis Steelfury"
+  end
+  check("no Armorsmith: never sent to an armor crafter", NotArmorer(plate), true)
+  check("and the recipe is left off", LN.WrongSpecialty(plate), true)
+  spells = { [9788] = true, [9787] = true } -- Armorsmith and Weaponsmith, to see who teaches what
+  LN.OnSpellsChanged()
   local armorer = (LN:Place(plate) or {}).name
   check("Truesilver Breastplate stays with an Orgrimmar armor crafter",
     armorer == "Okothos Ironrager" or armorer == "Shayis Steelfury", true)
@@ -572,6 +608,12 @@ do
   zoneHere = "Stormwind City"
   check("Alliance Mithril Coif is Brikk Keencraft's too", (LN:Place(coif) or {}).name, "Brikk Keencraft")
   check("Stormwind's Phantom Blade is Borgus Steelhand's", (LN:Place(blade) or {}).name, "Borgus Steelhand")
+  spells = { [17039] = true } -- a Master Swordsmith is a Weaponsmith too
+  LN.OnSpellsChanged()
+  check("a Master Swordsmith is sent to the weapon crafter", (LN:Place(blade) or {}).name, "Borgus Steelhand")
+  check("but never the armor crafter", NotArmorer(plate), true)
+  spells = {}
+  LN.OnSpellsChanged()
   UnitFactionGroup = function() return "Horde" end
 end
 UnitFactionGroup = function() return "Alliance" end
@@ -674,6 +716,69 @@ do
 
   book[11], items[5002], book[12], items[5003], prices[5001] = nil, nil, nil, nil, nil
   ns.RecipeBook.merged = nil
+end
+
+-- Butler's gold goals name no recipe only another specialty's trainer
+-- teaches (2026-12-02: a leatherworker without Elemental was sent to an
+-- Elemental trainer from Butler).
+print("\nButler's gold goals and specialties")
+do
+  local book = ns.RECIPE_BOOK.RECIPES
+  book[13] = { 165, 240, 250, 1, 1, { LEATHER, 1 }, "Volcanic Leggings", t = 5000 }
+  ns.RecipeBook.merged = nil
+  local wide = ns.Recipes.GetAccountWide
+  ns.Recipes.GetAccountWide = function() return { [4] = { outputItemID = 104, knownBy = { "me" } } } end
+  ns.Config = ns.Config or {}
+  local key = ns.Config.GetCharacterKey
+  ns.Config.GetCharacterKey = function() return "me" end
+  ns.SkillUp = { ReadSkillLevels = function() return { [165] = 245 } end }
+  Book.known = nil
+  local spotsBefore = ns.LEARN_SPOTS
+  ns.LEARN_SPOTS = real.LEARN_SPOTS
+  ns.db.characters = { me = { recipesCachedAt = 7 } }
+  UnitFactionGroup = function() return "Horde" end
+  zoneHere = "Arathi Highlands"
+  local spells = {}
+  IsPlayerSpell = function(id) return spells[id] == true end
+  LN.OnSpellsChanged()
+  local function Named(name)
+    local lw = (ns.Butler:LearnCost() or {})[165]
+    for _, recipe in ipairs(lw and lw.recipes or {}) do
+      if recipe.name == name then return true end
+    end
+    return false
+  end
+  check("no specialty: not on the gold goal", Named("Volcanic Leggings"), false)
+  spells[10658] = true
+  LN.OnSpellsChanged()
+  check("Elemental: on the gold goal", Named("Volcanic Leggings"), true)
+  spells = {}
+  LN.OnSpellsChanged()
+  check("off again once the spell is gone", Named("Volcanic Leggings"), false)
+  -- Kept on the character's record, for mailing recipes to alts.
+  ns.Config.GetCharacterKey = function() return "Player-1-00000001" end
+  ns.db.characters["Player-1-00000001"] = {}
+  spells = { [10658] = true }
+  LN.OnSpellsChanged()
+  local kept = ns.db.characters["Player-1-00000001"].specialties
+  check("its specialty is kept on its record", kept and kept.elemental, true)
+  check("and only that one", kept and kept.tribal, nil)
+  spells = {}
+  LN.OnSpellsChanged()
+  check("dropped again once gone", next(ns.db.characters["Player-1-00000001"].specialties), nil)
+  ns.Config.GetCharacterKey = function() return "Mae-Stone" end
+  ns.db.characters["Mae-Stone"] = {}
+  spells = { [10658] = true }
+  LN.OnSpellsChanged()
+  check("never under a name", ns.db.characters["Mae-Stone"].specialties, nil)
+  spells = {}
+  LN.OnSpellsChanged()
+  book[13] = nil
+  ns.RecipeBook.merged = nil
+  ns.Recipes.GetAccountWide, ns.Config.GetCharacterKey, ns.SkillUp = wide, key, nil
+  ns.LEARN_SPOTS, Book.known = spotsBefore, nil
+  UnitFactionGroup = function() return "Alliance" end
+  zoneHere = "Elwynn Forest"
 end
 
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end

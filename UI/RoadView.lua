@@ -497,7 +497,7 @@ function RoadView:Refresh()
     DrawMeter(plan)
 
     if plan.stuck then
-        widgets.empty:SetText(#plan.steps == 0 and L.Format("Nothing found to level past %d yet.", plan.stuck) or "")
+        widgets.empty:SetText(#plan.steps == 0 and RoadView.StuckLine(plan) or "")
         widgets.empty:SetShown(#plan.steps == 0)
     else
         widgets.empty:Hide()
@@ -581,6 +581,12 @@ function RoadView.FishFoot(plan)
     return L.Format("about %d hours of fishing, %s", hours, money)
 end
 
+--- Where the road stops and the way past it.
+function RoadView.StuckLine(plan)
+    local text = ns.RoadPlan and ns.RoadPlan.StuckText and ns.RoadPlan.StuckText(plan)
+    return text or L.Format("Nothing found to level past %d yet.", plan.stuck)
+end
+
 --- The footer's second line: what you own takes off, or where it stops,
 --- and with Lowest After Selling what selling the crafts brings back.
 function RoadView.FootText(plan, skipped)
@@ -588,9 +594,10 @@ function RoadView.FootText(plan, skipped)
     if (plan.saved or 0) > 0 then
         lines[#lines + 1] = L.Format("What you own already takes off %s.",
             Util.FormatMoney(plan.saved, { short = true }))
-    elseif plan.stuck then
-        lines[#lines + 1] = L.Format("Nothing found to level past %d yet.", plan.stuck)
     end
+    -- Where the road stops, and the way past it, shows even when what you
+    -- own took something off (it used to hide behind that line).
+    if plan.stuck then lines[#lines + 1] = RoadView.StuckLine(plan) end
     if plan.pickBy == "real" and (plan.back or 0) > 0 then
         lines[#lines + 1] = L.Format("Selling what you make brings back about %s.",
             Util.FormatMoney(plan.back, { short = true }))
@@ -611,7 +618,7 @@ end
 --- Queue Step, with a line in chat.
 function RoadView:QueueStep(step)
     if not ns.RoadPlan:QueueStep(step, self.plan) then return end
-    if step.learn then
+    if ns.RoadPlan.StillToLearn(step) then
         ns.Print(L.Format("You don't know %s yet, so its materials went on your list to buy. It goes in your queue once you learn it.", step.name))
     else
         ns.Print(L.Format("queued %dx %s", step.crafts, step.name))

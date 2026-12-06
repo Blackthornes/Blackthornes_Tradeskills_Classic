@@ -68,6 +68,23 @@ end
 -- What to draw
 --------------------------------------------------------------------------------
 
+--- The daily market values kept for the trend, each drawn at the end of its
+--- day, oldest first, for the days before `before` (a time; all of them
+--- when nil) inside the window. Each point is marked `market`.
+function PriceGraph.DailyBefore(record, before, now, seconds)
+    local firstDay = before and math.floor(before / 86400) or math.huge
+    local trend = type(record) == "table" and type(record.trend) == "table" and record.trend or {}
+    local line = {}
+    for index = 1, #trend - 1, 2 do
+        local day, value = trend[index], trend[index + 1]
+        if type(day) == "number" and type(value) == "number" and value > 0 and day < firstDay then
+            local t = math.min(now, (day + 1) * 86400 - 1)
+            if t > now - seconds then line[#line + 1] = { t = t, p = value, market = true } end
+        end
+    end
+    return line
+end
+
 --- The points to draw for an item over a window, and what they are.
 -- @return points { t, p }, kind ("hourly", "market" or nil when there is
 --   nothing to draw), tracked
@@ -78,11 +95,33 @@ function PriceGraph.Series(itemID, windowKey, now)
     local tracked = history and history:IsTracked(itemID) or false
 
     local points = history and history:GetPoints(itemID, window.seconds, now) or {}
-    if #points >= 2 then return points, "hourly", tracked end
+    if #points >= 2 then
+        -- A craft learned after weeks of scans has hourly prices only since
+        -- then, but its daily market values go back two weeks. In the 7 and
+        -- 14 Day views they come first, up to the day the hourly line
+        -- starts (a player's report, 2026-11-29: a recipe learned the day
+        -- before showed only a day of prices).
+        if window.seconds > 86400 then
+            local record = ns.Prices and ns.Prices:Get(itemID)
+            local line = PriceGraph.DailyBefore(record, points[1].t, now, window.seconds)
+            if #line > 0 then
+                for _, point in ipairs(points) do line[#line + 1] = point end
+                return line, "hourly", tracked
+            end
+        end
+        return points, "hourly", tracked
+    end
 
     -- An item with no hourly prices still has the price table's last few
-    -- scans of its market value. Better a short line than an empty well.
-    if not tracked then
+    -- scans of its market value, and the daily market values kept for the
+    -- trend, one a day for two weeks, each drawn at the end of its day.
+    -- The daily values come first, up to the day of the oldest scan kept,
+    -- then the scans. The scans alone cover only the last twelve, which a
+    -- player who scans several times a day fills in a day or two (a
+    -- player's report, 2026-11-29: most of the history read under 24
+    -- hours). A kept item with under two hourly prices (starred after its
+    -- scans) draws them too.
+    do
         local record = ns.Prices and ns.Prices:Get(itemID)
         local market = {}
         for _, reading in ipairs(record and type(record.history) == "table" and record.history or {}) do
@@ -91,20 +130,10 @@ function PriceGraph.Series(itemID, windowKey, now)
                 market[#market + 1] = { t = reading.t, p = reading.m }
             end
         end
-        if #market >= 2 then return market, "market", tracked end
 
-        -- Then the daily market values kept for the trend, one a day,
-        -- each drawn at the end of its day (or now, for today).
-        local trend = record and type(record.trend) == "table" and record.trend or {}
-        local daily = {}
-        for index = 1, #trend - 1, 2 do
-            local day, value = trend[index], trend[index + 1]
-            if type(day) == "number" and type(value) == "number" and value > 0 then
-                local t = math.min(now, (day + 1) * 86400 - 1)
-                if t > now - window.seconds then daily[#daily + 1] = { t = t, p = value } end
-            end
-        end
-        if #daily >= 2 then return daily, "market", tracked end
+        local line = PriceGraph.DailyBefore(record, market[1] and market[1].t, now, window.seconds)
+        for _, point in ipairs(market) do line[#line + 1] = point end
+        if #line >= 2 then return line, "market", tracked end
     end
 
     return points, nil, tracked
@@ -128,7 +157,7 @@ function PriceGraph.Layout(points, width, height, seconds, now)
     for _, point in ipairs(points) do
         local x = Util.Clamp((point.t - from) / seconds, 0, 1) * width
         local y = span > 0 and ((point.p - low) / span) * height or height / 2
-        placed[#placed + 1] = { x = x, y = y, t = point.t, p = point.p }
+        placed[#placed + 1] = { x = x, y = y, t = point.t, p = point.p, market = point.market }
     end
 
     return placed, low, high
@@ -373,7 +402,8 @@ local function ShowHover(graph)
 
     GameTooltip:SetOwner(graph.plot, "ANCHOR_TOP")
     GameTooltip:SetText(date("%a ", point.t) .. ns.PriceHistory.HourText(date("*t", point.t).hour), 1, 1, 1)
-    GameTooltip:AddDoubleLine(graph.kind == "market" and L["Market value"] or L["Cheapest listed"],
+    local market = graph.kind == "market" or point.market
+    GameTooltip:AddDoubleLine(market and L["Market value"] or L["Cheapest listed"],
         Util.FormatMoney(point.p), 0.8, 0.8, 0.8, 1, 1, 1)
     local listed = graph.listedAt and graph.listedAt[math.floor(point.t / 3600)]
     if listed then

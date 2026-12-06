@@ -108,4 +108,41 @@ Recipes:RefreshProfessions()
 check("read as not learned, it goes", Level("Enchanting") == nil)
 check("the rest stay", Level("Cooking") == 60 and Level("Tailoring") == 121)
 
+print("\nCooking and First Aid, left out of the game's list")
+-- A player at 225 Cooking ticked Have Skill on Learn Next and every Cooking
+-- recipe went (Discord, 2026-12-03). Forever's list of profession lines
+-- holds only the nine main ones, so Cooking and First Aid were never read
+-- as learned. They are read by their own lines instead.
+names = { [165] = "Leatherworking", [185] = "Cooking", [2939] = "Cooking", [129] = "First Aid" }
+lines = { 165 }
+levels = { [165] = { 100, 150 }, [2939] = { 0, 0 }, [185] = { 225, 300 } }
+ns.db.characters[SELF].professions = nil
+local function WithSecondary(name)
+    for _, p in ipairs(Recipes:GetLearnedWithSecondary()) do
+        if p.name == name then return p end
+    end
+end
+check("the main list reads Cooking too", Level("Cooking") == 225)
+Recipes:RefreshProfessions()
+local saved
+for _, p in ipairs(ns.db.characters[SELF].professions or {}) do
+    if Recipes.EnglishProfessionName(p) == "Cooking" then saved = p end
+end
+-- Butler, the alts and the road read the saved list, so Cooking must be in it.
+check("and saves it for the other readers", saved ~= nil and saved.skillLevel == 225)
+local cooking = WithSecondary("Cooking")
+check("Cooking is read by its own line", cooking ~= nil and cooking.skillLevel == 225)
+check("under the line the addon knows", cooking ~= nil and Recipes.EnglishProfessionName(cooking) == "Cooking")
+check("Leatherworking is there too", WithSecondary("Leatherworking") ~= nil)
+check("First Aid not learned stays out", WithSecondary("First Aid") == nil)
+levels[129] = { 40, 75 }
+check("First Aid once learned", WithSecondary("First Aid") ~= nil and WithSecondary("First Aid").skillLevel == 40)
+lines = { 165, 185 }
+local count = 0
+for _, p in ipairs(Recipes:GetLearnedWithSecondary()) do if p.name == "Cooking" then count = count + 1 end end
+check("listed by the game too, Cooking shows once", count == 1)
+C_TradeSkillUI.GetProfessionInfoBySkillLineID = function() error("secret") end
+check("a client that raises gives no made-up level", pcall(Recipes.GetLearnedWithSecondary, Recipes))
+check("nor raises in the main list", pcall(Recipes.GetProfessions, Recipes))
+
 print(("\n%d checks passed"):format(checks))

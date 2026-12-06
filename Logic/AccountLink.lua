@@ -1177,7 +1177,7 @@ function AccountLink:OnPrices(sender, body, channel)
     end
     held.count = tonumber(held.count) or 0
 
-    local taken = 0
+    local taken, moved = 0, false
     for idText, marketText, lowText, ageText in list:gmatch("(%w+),(%w+),(%w*),(%w*);") do
         local itemID, market = Comm.FromBase36(idText), Comm.FromBase36(marketText)
         local lowest = lowText ~= "" and Comm.FromBase36(lowText) or market
@@ -1186,22 +1186,33 @@ function AccountLink:OnPrices(sender, body, channel)
         if itemID and itemID > 0 and itemID <= self.PRICES_MAX_ITEM_ID and itemID == math.floor(itemID)
             and prices.IsCredible(market) and prices.IsCredible(lowest)
             and seen and now - seen <= self.PRICES_USE_FOR then
+            -- Counted as a change only when it moves a price a list
+            -- reads (Prices:SharedMoved).
+            local judged = prices.SharedAnswer ~= nil and prices.SharedMoved ~= nil
+            local a, b, c
+            if judged then a, b, c = prices:SharedAnswer(itemID) end
+            local stored = false
             local old = held.items[itemID]
             if type(old) ~= "table" then
                 if held.count < self.PRICES_MAX_STORED then
                     held.items[itemID] = { market, lowest, seen }
                     held.count = held.count + 1
                     taken = taken + 1
+                    stored = true
                 end
             elseif (tonumber(old[3]) or 0) < seen then
                 old[1], old[2], old[3] = market, lowest, seen
                 taken = taken + 1
+                stored = true
+            end
+            if stored then
+                if judged then prices:SharedMoved(itemID, a, b, c) else moved = true end
             end
             if ns.PriceHistory and ns.PriceHistory.Fill then pcall(ns.PriceHistory.Fill, ns.PriceHistory, itemID, lowest, seen) end
         end
     end
     if not tonumber(held.at) or held.at < at then held.at = at end
-    if taken > 0 then prices.changes = (prices.changes or 0) + 1 end
+    if moved then prices.changes = (prices.changes or 0) + 1 end
 end
 
 --- A partner's price for an item and when it was seen, or nil: the newest
