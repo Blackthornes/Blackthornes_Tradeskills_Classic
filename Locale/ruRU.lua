@@ -4342,3 +4342,4 @@ L["Click or drop an item here."] = "Нажми или перетащи сюда 
 L["Cost:"] = "Цена:"
 L["Pick the professions you want to level."] = "Выбери профессии, которые хочешь качать."
 L["Deposit Total:"] = "Залог всего:"
+L["Snipe"] = "Охота"
