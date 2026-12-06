@@ -56,6 +56,8 @@ local TINTS = {
     point = { 1.00, 0.82, 0.32 },
     arrived = { 0.31, 0.95, 0.55 },
     rest = { 0.55, 0.65, 1.00 },
+    -- The run back to your body, a ghostly blue.
+    ghost = { 0.62, 0.72, 0.80 },
 }
 
 --------------------------------------------------------------------------------
@@ -222,7 +224,8 @@ end
 --   wants[addon]   true while that addon's arrow has something to show
 --   claims[addon]  when the player last turned it on or aimed it (GetTime)
 -- Of those wanting to show, the one with the latest claim is drawn; the
--- others wait hidden and come back once it is turned off or has nothing to
+-- others wait hidden (one that has shown is put away for good instead,
+-- the owner, 2026-11-30) and come back once it is turned off or has nothing to
 -- show. An addon on its own always wins. The same lines are in every addon
 -- with an arrow; a change to them belongs in all of them.
 --------------------------------------------------------------------------------
@@ -309,6 +312,7 @@ function ArrowUI:Draw(force)
 
     -- Nothing aimed at: out of the way until Show the way is clicked.
     if state.mode == "off" or state.mode == "inside" then
+        if state.mode == "off" then self.shown = nil end
         ArrowUI.Wins(false)
         ns.TomTom:Clear()
         if ns.TravelCard then ns.TravelCard:Hide() end
@@ -316,20 +320,36 @@ function ArrowUI:Draw(force)
         return
     end
 
-    -- Another Blackthornes arrow was aimed more lately: wait, hidden.
+    -- Another Blackthornes arrow was aimed more lately. Once this one has
+    -- shown, it is put away for good, not kept to come back when the newer
+    -- one goes (the owner, 2026-11-30). One that never showed yet (another
+    -- arrow up at login) waits, hidden.
     if not ArrowUI.Wins(true) then
         ns.TomTom:Clear()
         if ns.TravelCard then ns.TravelCard:Hide() end
         frame:Hide()
+        if self.shown then
+            self.shown = nil
+            ns.WayArrow:Clear()
+        end
         return
     end
+    self.shown = true
 
     -- The steps of a trip, beside the dial or TomTom's arrow alike.
     if ns.TravelCard then ns.TravelCard:Update(state) end
 
     -- TomTom installed and used: its arrow shows the way, so the dial hides
     -- and only one arrow is on screen. The driver below keeps it current.
-    if ns.TomTom:Take(state) then
+    local taken, forgot = ns.TomTom:Take(state)
+    if forgot then
+        -- Removed from TomTom by the player: the arrow goes away too, as
+        -- its close gem does, never back as the pill.
+        frame:Hide()
+        self:Close()
+        return
+    end
+    if taken then
         frame:Hide()
         return
     end
@@ -360,7 +380,8 @@ function ArrowUI:Draw(force)
     self.check:SetShown(arrived)
     self.mark:SetShown(not pointing and not arrived)
 
-    local tint = pointing and TINTS.point or arrived and TINTS.arrived or TINTS.rest
+    local ghost = type(state.trip) == "table" and state.trip.corpse == true
+    local tint = pointing and (ghost and TINTS.ghost or TINTS.point) or arrived and TINTS.arrived or TINTS.rest
     -- The blade carries its own gold and light; only its glow is tinted.
     self.arrow:SetVertexColor(1, 1, 1)
     self.arrowGlow:SetVertexColor(tint[1], tint[2], tint[3])

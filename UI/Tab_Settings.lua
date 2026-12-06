@@ -2072,6 +2072,33 @@ local function Build(outer)
     end, true)
     widgets.arrowRoute:SetPoint("TOPLEFT", CONTROL_X, -2)
 
+    -- More ways for the arrow's trips (Logic/Travel.lua), each on unless
+    -- unticked.
+    local teleportsRow = CreateRow(pages.look, 2, L["Use Teleports:"],
+        L["Trips can start with a Mage or Druid teleport you know."])
+    widgets.arrowTeleports = Widgets.CreateCheckbox(teleportsRow, L["On"], function(checked)
+        if ns.Travel and ns.Travel.SetTeleports then ns.Travel:SetTeleports(checked) end
+    end, true)
+    widgets.arrowTeleports:SetPoint("TOPLEFT", CONTROL_X, -2)
+    local dangerRow = CreateRow(pages.look, 2, L["Walk Around Danger:"],
+        L["Walks go around zones far above your level and the other side's towns."])
+    widgets.arrowDanger = Widgets.CreateCheckbox(dangerRow, L["On"], function(checked)
+        if ns.Travel and ns.Travel.SetDanger then ns.Travel:SetDanger(checked) end
+    end, true)
+    widgets.arrowDanger:SetPoint("TOPLEFT", CONTROL_X, -2)
+    local trailRow = CreateRow(pages.look, 2, L["Trail on Minimap:"],
+        L["Gold dots on the minimap show the walk ahead."])
+    widgets.arrowTrail = Widgets.CreateCheckbox(trailRow, L["On"], function(checked)
+        if ns.Travel and ns.Travel.SetTrail then ns.Travel:SetTrail(checked) end
+    end, true)
+    widgets.arrowTrail:SetPoint("TOPLEFT", CONTROL_X, -2)
+    local corpseRow = CreateRow(pages.look, 2, L["Lead Me to My Body:"],
+        L["When you die, the arrow points to your body."])
+    widgets.arrowCorpse = Widgets.CreateCheckbox(corpseRow, L["On"], function(checked)
+        if ns.Travel and ns.Travel.SetCorpse then ns.Travel:SetCorpse(checked) end
+    end, true)
+    widgets.arrowCorpse:SetPoint("TOPLEFT", CONTROL_X, -2)
+
     -- How big the whole arrow is drawn, 65% unless picked (the owner,
     -- 2026-10-26; Classic's arrow already stood at 65%). It keeps its spot.
     local arrowSizeRow = CreateRow(pages.look, 2, L["Arrow Size:"])
@@ -3147,6 +3174,10 @@ local function Refresh()
     widgets.vendorMapPins:SetChecked(Config:Get("vendorMapPins") == true)
     widgets.recipeWishlist:SetChecked(Config:Get("recipeWishlistOn") == true)
     widgets.arrowRoute:SetChecked(type(ns.db) == "table" and ns.db.arrowRoute ~= false)
+    widgets.arrowTeleports:SetChecked(type(ns.db) == "table" and ns.db.arrowTeleports ~= false)
+    widgets.arrowDanger:SetChecked(type(ns.db) == "table" and ns.db.arrowDanger ~= false)
+    widgets.arrowTrail:SetChecked(type(ns.db) == "table" and ns.db.arrowTrail ~= false)
+    widgets.arrowCorpse:SetChecked(type(ns.db) == "table" and ns.db.arrowCorpse ~= false)
     widgets.useTomTom:SetChecked(type(ns.db) ~= "table" or ns.db.useTomTom ~= false)
     widgets.arrowSize:SetValue(ns.WayArrowUI and ns.WayArrowUI.Size() or 65, true)
     widgets.goldTracker:SetChecked(Config:Get("goldTracker") == true)
@@ -3396,6 +3427,14 @@ if ns.SharedChoices then
             if ns.TomTom then ns.TomTom:SetOn(value and true or false) end
         elseif choice == "arrowRoute" then
             if ns.Travel then ns.Travel:SetOn(value and true or false) end
+        elseif choice == "arrowTeleports" then
+            if ns.Travel and ns.Travel.SetTeleports then ns.Travel:SetTeleports(value and true or false) end
+        elseif choice == "arrowDanger" then
+            if ns.Travel and ns.Travel.SetDanger then ns.Travel:SetDanger(value and true or false) end
+        elseif choice == "arrowTrail" then
+            if ns.Travel and ns.Travel.SetTrail then ns.Travel:SetTrail(value and true or false) end
+        elseif choice == "arrowCorpse" then
+            if ns.Travel and ns.Travel.SetCorpse then ns.Travel:SetCorpse(value and true or false) end
         elseif choice == "arrowSize" then
             if ns.WayArrowUI then ns.WayArrowUI:SetSize(value) end
         elseif choice == "muteSounds" then

@@ -210,3 +210,24 @@ Copied over since, one at a time:
 
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.
+- Shared travel and arrow files, the same in all five Classic repos
+  (2026-12-06): `56ef6fa`, `9a4b4fa`, `c966260`, `b44f7eb`, `837b2c9`,
+  `f5a2a54` and `47bd0bd` (Farmer's; the same files here): mage portals and teleports, Walk
+  Around Danger, roads and paths (`Data/TravelPaths.lua`: six walked
+  borders, all in zones Era shares), the trail, steadier steps, boats and the
+  corpse run, with "Use Teleports:", "Walk Around Danger:", "Show Trail:"
+  and "Corpse Run:" under Guide Me (on unless unticked, shared through
+  `UI/SharedChoices.lua`). The card and arrow looks those commits came
+  with (`671a4fc`, `c3f783e`, `9015c91`, `9e47da4`) were not taken: Era
+  keeps its own card and dial, and only the words and the ghost tint came.
+- `0b23874` the arrow put away for good: its close
+  gem (or TomTom's arrow cleared) cancels what it tracked, and a newer
+  Blackthornes arrow puts it away (2026-12-06, as they are).
+- Shared fixes (2026-12-06, the same in all five): `b16792e` notes pushed
+  out are reused (`UI/Notice.lua`; its HouseKit part has nothing to fix on
+  Era); `07b3699` an addon drawer that takes the minimap button keeps it
+  (`UI/SharedMinimap.lua` FILE_VERSION 4, `SharedMinimap.TakenAway`);
+  `e408e2f` vendor pop-ups show over the one window (`UI/SharedWindow.lua`
+  FILE_VERSION 10, `SharedWindow.STRATA`, `Strata`, the vendor's `below`).
+  Not taken: `bd73884` (a launcher needs another library), `564cda0` and
+  `d12dbff` (built on Forever's newer window, which Era's has not caught up to).

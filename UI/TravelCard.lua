@@ -163,15 +163,19 @@ end
 function TravelCard.SubLine(step)
     if step.kind == "fly" then return L["Talk to the flight master"] end
     if step.kind == "boat" or step.kind == "zeppelin" then return L["Get on when it stops"] end
-    if step.kind == "hearth" then
+    if step.kind == "hearth" or step.kind == "teleport" then
         return L.Format("It takes you to %s", ns.Travel.ShortName(step.to and step.to.name) or "?")
+    end
+    if step.kind == "tram" then
+        return L.Format("Get on at the %s station", ns.Travel.ShortName(step.from and step.from.name) or "?")
     end
     return step.to and step.to.zone and Host().Show(step.to.zone) or ""
 end
 
 --- The rows for a plan: { title, sub, status, now, done }, the steps behind
---- you first.
-function TravelCard.Rows(plan)
+--- you first. `around` (what the walk goes round, Walk Around Danger:) goes
+--- on its own line under the step you are on.
+function TravelCard.Rows(plan, around)
     local rows = {}
     local number = 0
     for _, step in ipairs(plan.behind or {}) do
@@ -183,6 +187,10 @@ function TravelCard.Rows(plan)
         number = number + 1
         rows[#rows + 1] = { title = ("%d. %s"):format(number, (ns.Travel.StepWords(step))),
             sub = TravelCard.SubLine(step), status = index == 1 and L["Now"] or "", now = index == 1 }
+        if index == 1 and type(around) == "string" and around ~= "" then
+            local row = rows[#rows]
+            row.sub = row.sub ~= "" and (row.sub .. "\n" .. around) or around
+        end
     end
     -- A long trip: the step you are on, and what is around it.
     local now = #(plan.behind or {}) + 1
@@ -216,11 +224,12 @@ function TravelCard:Update(state)
         self.closedKey = nil
     end
     self.shownPlan = plan.key
-    local key = ("%s|%d|%d|%s"):format(plan.key or "", plan.done or 0, #plan.steps, trip.line or "")
+    local around = type(trip.around) == "string" and trip.around or ""
+    local key = ("%s|%d|%d|%s|%s"):format(plan.key or "", plan.done or 0, #plan.steps, trip.line or "", around)
     local frame = self:Build()
     if key ~= self.drawnKey then
         self.drawnKey = key
-        local rows = TravelCard.Rows(plan)
+        local rows = TravelCard.Rows(plan, around)
         local y = TOP
         for index, row in ipairs(self.rows) do
             local data = rows[index]

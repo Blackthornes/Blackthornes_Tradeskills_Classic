@@ -86,8 +86,20 @@ function TomTomLink.StillThere(uid)
     return valid and true or false
 end
 
+--- How near a waypoint gone from TomTom counts as reached (TomTom's own
+--- arrival clearing is closer than this); farther, the player removed it.
+TomTomLink.ARRIVED = 40
+
+--- False here: the arrow leads to one place, so TomTom clearing it on
+--- arrival means you are there and the arrow is forgotten. Only a stop on
+--- a trip cleared within ARRIVED keeps the pill, for the next step.
+TomTomLink.LIST = false
+
 --- Give TomTom the place for `state`. True when TomTom shows it, so the
 --- dial can stay hidden; false (and no waypoint of ours left) otherwise.
+--- A second true means the player put our waypoint away in TomTom
+--- (removed it, or cleared it from TomTom's arrow), or TomTom cleared it
+--- at the place: forget the arrow.
 function TomTomLink:Take(state)
     if not TomTomLink.Fits(state) then
         self:Clear()
@@ -98,22 +110,36 @@ function TomTomLink:Take(state)
     local title = TomTomLink.Title(state)
     local key = ("%s|%s|%.4f|%.4f"):format(title, tostring(target.map), target.mx, target.my)
     if self.uid and self.key == key then
-        if TomTomLink.StillThere(self.uid) then return true end
-        -- TomTom took it off itself (it clears a waypoint on arrival, or
-        -- the player removed it): the dial shows the way again, with its
-        -- arrival check, until the place changes.
+        if TomTomLink.StillThere(self.uid) then
+            -- Still on TomTom's list, but the player cleared it from
+            -- TomTom's arrow ("Clear waypoint from crazy arrow"): put away
+            -- like the red X, or it came back on the arrow at the next
+            -- reload or dungeon.
+            if self.offArrow then return false, true end
+            return true
+        end
+        -- Gone from TomTom. Close to it, TomTom cleared it on arrival: the
+        -- dial shows the last steps, with its arrival check, until the
+        -- place changes. Farther off, the player removed it: the arrow is
+        -- forgotten, not brought back as the dial (every arrow can be put
+        -- away, the owner 2026-11-29).
         self.uid, self.key, self.refused = nil, nil, key
-        return false
+        if type(state.trip) ~= "table" and not TomTomLink.LIST then return false, true end
+        local yards = tonumber(state.yards)
+        return false, not (yards and yards <= TomTomLink.ARRIVED)
     end
     -- TomTom turned this one down already: the dial shows it.
     if self.refused == key then return false end
 
     self:Clear()
     local tomtom = TomTomLink.Addon()
+    self:Listen(tomtom)
+    self.adding, self.addedTarget = true, nil
     local ok, uid = pcall(tomtom.AddWaypoint, tomtom, target.map, target.mx, target.my, {
         title = title, desc = title, from = FROM,
         persistent = false, minimap = true, world = true, crazy = true, silent = true,
     })
+    self.adding = nil
     if not ok or uid == nil then
         ns.Debug("TomTom would not take the waypoint:", tostring(uid))
         self.refused = key
@@ -121,7 +147,43 @@ function TomTomLink:Take(state)
     end
 
     self.uid, self.key, self.refused = uid, key, nil
+    -- TomTom aims its arrow while it adds: was it ours it aimed at?
+    self.onArrow = self.addedTarget ~= nil and self.addedTarget == uid
+    self.offArrow = nil
     return true
+end
+
+--- Hear where TomTom's arrow points, when this TomTom tells (its public
+--- ArrowTargetChanged callback). Without it nothing changes.
+function TomTomLink:Listen(tomtom)
+    if self.listening or type(tomtom) ~= "table" then return end
+    local ok = pcall(function()
+        if type(tomtom.RegisterCallback) ~= "function" then error("no callbacks") end
+        tomtom.RegisterCallback(TomTomLink, "ArrowTargetChanged", function(_, uid)
+            TomTomLink:ArrowMoved(uid)
+        end)
+    end)
+    self.listening = ok and true or false
+end
+
+--- TomTom's arrow now points at `uid`, or at nothing. Emptied while it
+--- pointed at ours means the player cleared it (another waypoint taking
+--- the arrow is not); Take decides once it knows whether ours is still
+--- on TomTom's list, since TomTom also empties the arrow as it removes one.
+function TomTomLink:ArrowMoved(uid)
+    if self.adding then
+        self.addedTarget = uid
+        return
+    end
+    if self.uid == nil then return end
+    if uid ~= nil and uid == self.uid then
+        self.onArrow, self.offArrow = true, nil
+    elseif uid == nil then
+        if self.onArrow then self.offArrow = true end
+        self.onArrow = false
+    else
+        self.onArrow = false
+    end
 end
 
 --- Take our waypoint off TomTom, if there is one.
@@ -131,6 +193,7 @@ function TomTomLink:Clear()
     -- arrow turned off and on, or Use TomTom re-ticked, means try again,
     -- not keep the dial until the place changes.
     self.uid, self.key, self.refused = nil, nil, nil
+    self.onArrow, self.offArrow = nil, nil
     if uid == nil then return end
     local tomtom = TomTomLink.Addon()
     if tomtom then pcall(tomtom.RemoveWaypoint, tomtom, uid) end

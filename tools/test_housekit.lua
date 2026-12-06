@@ -223,5 +223,30 @@ assert(closes == 1, "the close gem closes")
 gems:SetFolded(true)
 assert(gems.folded and #folds == 2, "SetFolded calls nothing back")
 
+-- 10. A note pushed out past Notice.MOST goes back to be used again, so
+-- a long run of notes never makes new frames (found 2026-11-28).
+do
+    local function FadeAll()
+        now = now + 100
+        local cards = {}
+        for _, card in ipairs(BlackthornesNotice.cards) do cards[#cards + 1] = card end
+        for _, card in ipairs(cards) do card:GetScript("OnUpdate")(card) end
+    end
+    FadeAll()
+    assert(ns.Notice:Count() == 0, "every note has gone")
+    local made = 0
+    local keep = CreateFrame
+    CreateFrame = function(...) made = made + 1; return keep(...) end
+    local burst = ns.Notice.MOST + 2
+    for i = 1, burst do ns.Notice:Show("Note " .. i) end
+    assert(ns.Notice:Count() == ns.Notice.MOST, "no more than MOST show")
+    FadeAll()
+    local before = made
+    for i = 1, burst do ns.Notice:Show("Again " .. i) end
+    CreateFrame = keep
+    assert(made == before, "a pushed out note is used again: " .. (made - before) .. " new")
+    FadeAll()
+end
+
 for _, name in ipairs(NAMES) do _G[name] = saved[name] end
 print("test_housekit: ok")
