@@ -38,6 +38,7 @@ Recipes.SKILL_LINE_PROFESSIONS = {
     [2948] = "Tailoring",      [197] = "Tailoring",
     [2939] = "Cooking",        [185] = "Cooking",
     [2942] = "First Aid",      [129] = "First Aid",
+    [2943] = "Fishing",        [356] = "Fishing",
 }
 
 local ENGLISH_PROFESSIONS = {}
@@ -161,7 +162,7 @@ function Recipes:GetProfessions()
         end
     end
 
-    -- Cooking and First Aid are missing from the game's list on Forever,
+    -- Cooking, First Aid and Fishing are missing from the game's list on Forever,
     -- so every reader lost them: Have Skill on Learn Next hid every Cooking
     -- recipe at 225 Cooking (Discord, 2026-12-03), and the road, wishlist,
     -- Butler and alts never saw the skill. Read them by their own lines.
@@ -177,12 +178,13 @@ function Recipes:GetProfessions()
     return professions
 end
 
---- Cooking and First Aid under both of Forever's lines, the classic one
---- last. The game's list of profession lines holds only the nine main
---- ones on Forever.
-Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 } }
+--- Cooking, First Aid and Fishing under both of Forever's lines, the
+--- classic one last. The game's list of profession lines holds only the
+--- nine main ones on Forever, so Fishing was missing from the Characters
+--- tab while the other two showed (Discord, 2026-12-06).
+Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 }, { 2943, 356 } }
 
---- Cooking and First Aid read by their own lines, each one learned and not
+--- Cooking, First Aid and Fishing read by their own lines, each one learned and not
 --- in `have` (English names already read). Each entry carries the classic
 --- line, so EnglishProfessionName knows it in any client language. A line
 --- the client won't answer, or reads at 0, adds nothing.

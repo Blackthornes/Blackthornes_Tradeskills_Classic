@@ -141,6 +141,18 @@ lines = { 165, 185 }
 local count = 0
 for _, p in ipairs(Recipes:GetLearnedWithSecondary()) do if p.name == "Cooking" then count = count + 1 end end
 check("listed by the game too, Cooking shows once", count == 1)
+-- Fishing was left off the Characters tab's card while every other
+-- secondary showed (Discord, 2026-12-06): Forever lists it only under its
+-- own lines too.
+names[2943], names[356] = "Fishing", "Fishing"
+levels[2943], levels[356] = { 0, 0 }, { 130, 150 }
+check("Fishing is read by its own line", WithSecondary("Fishing") ~= nil and WithSecondary("Fishing").skillLevel == 130)
+Recipes:RefreshProfessions()
+local fishing
+for _, p in ipairs(ns.db.characters[SELF].professions or {}) do
+    if Recipes.EnglishProfessionName(p) == "Fishing" then fishing = p end
+end
+check("and saved for the Characters tab", fishing ~= nil and fishing.skillLevel == 130)
 C_TradeSkillUI.GetProfessionInfoBySkillLineID = function() error("secret") end
 check("a client that raises gives no made-up level", pcall(Recipes.GetLearnedWithSecondary, Recipes))
 check("nor raises in the main list", pcall(Recipes.GetProfessions, Recipes))
