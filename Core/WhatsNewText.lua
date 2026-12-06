@@ -5,7 +5,7 @@
 local _, ns = ...
 
 ns.WHATS_NEW = {
-    { version = "0.13.0", lines = {
+    { version = "0.13.1", lines = {
         "Bought and Broken lists what you bought to disenchant and what it gave.",
         "The Sell list shows each listing's deposit.",
         "Profit numbers show in green or red.",
