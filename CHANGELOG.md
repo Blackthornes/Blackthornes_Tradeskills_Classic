@@ -4,6 +4,16 @@ Versions follow [semantic versioning](https://semver.org): the middle number
 moves for new behaviour, the last for fixes alone. The newest version goes at
 the top; a release is refused if its version has no section here.
 
+## 0.13.0
+
+- Bought and Broken lists what you bought to disenchant and what it gave.
+- The Sell list shows each listing's deposit.
+- Profit numbers show in green or red.
+- Smelting ore for bars is part of the plan.
+- The way there walks around zones too high for you.
+- The way there leads a ghost back to its body.
+- Various bug fixes.
+
 ## 0.12.0
 
 - Post at Minimum Profit keeps listings above a profit you pick.
