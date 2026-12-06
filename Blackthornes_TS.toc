@@ -48,6 +48,7 @@ Data\LearnSpots.lua
 Data\Vendor.lua
 Data\Travel.lua
 Data\TravelZones.lua
+Data\TravelPaths.lua
 
 Logic\Cost.lua
 Logic\CraftTime.lua
@@ -170,6 +171,7 @@ UI\VendorPins.lua
 UI\WayArrow.lua
 UI\TravelCard.lua
 UI\TravelMap.lua
+UI\TravelTrail.lua
 UI\MailReport.lua
 UI\GoldGoal.lua
 UI\QueueMailPanel.lua
