@@ -109,7 +109,6 @@ Load("/Core/Util.lua")
 Load("/UI/Theme.lua")
 Load("/UI/Widgets.lua")
 Load("/UI/Titanforged.lua")
-Load("/UI/PostConfirm.lua")
 Load("/UI/PriceEditor.lua")
 ns.Util.GetItemLabel = function() return "Linen Cloth" end
 ns.Util.GetItemIcon = function() return 132889 end
@@ -225,34 +224,7 @@ check("with Keep as My Price ticked it lists", #listed, 1)
 check("and still saves the price", kept[1] and kept[1].price, 3598)
 check("and closes", PriceEditor:IsShown(), false)
 
---------------------------------------------------------------------------------
-print("\nList It in the List It window")
-
-Reset()
-local PostConfirm = ns.PostConfirm
-local window = PostConfirm:Show({
-    text = "List it?", itemID = 2589, data = {},
-    accept = function() Posting:Request(2589, 1, 3598) end,
-})
-Click(window.listIt)
-check("List It lists", #listed, 1)
-check("the game did not refuse it", refused[1], nil)
-check("and closes after", PostConfirm:IsShown(), false)
-
-Reset()
-local asked = 0
-PostConfirm:Show({
-    text = "List it?", itemID = 2589, data = {},
-    accept = function()
-        Posting:Request(2589, 1, 3598)
-        PostConfirm:Show({ text = "And this one?", itemID = 2589, data = {},
-            skip = function() asked = asked + 1 end })
-    end,
-})
-Click(window.listIt)
-check("a newer question the listing asked stays up", PostConfirm:IsShown(), true)
-check("and is not skipped", asked, 0)
-PostConfirm:Close()
+-- Era has no List It window (UI/PostConfirm.lua is Forever's), so its checks are left out.
 
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end
 
