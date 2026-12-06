@@ -462,7 +462,7 @@ check("nothing moved, nothing to say", Queue:HoldingsChanged({ [BOLT] = true }) 
 
 print("\nat a vendor, only your own crafts' materials are bought")
 
--- Trent, 2026-11-27: the Buy button at a vendor took what an alt's crafts
+-- the owner, 2026-11-27: the Buy button at a vendor took what an alt's crafts
 -- use too, which then had to be mailed. A vendor that sells wool and thread:
 -- Bob buys the thread for his bag, and leaves the wool for Loom's bolts.
 ns.AHBuys = nil

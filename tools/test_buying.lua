@@ -233,7 +233,7 @@ shopping[1].shortfall = 10
 
 ns.Prices = nil
 
--- Only this character's part (Trent, 2026-11-27). The queue held an alt's
+-- Only this character's part (the owner, 2026-11-27). The queue held an alt's
 -- bag beside dyes this character makes for it. At the tailoring vendor the
 -- Buy button took the Heavy Silken Thread for the alt's bag too, which then
 -- had to be mailed over. An alt's crafts are bought when that alt is at a

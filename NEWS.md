@@ -23,7 +23,7 @@ tell a friend: no hype, no questions to the reader, no exclamation marks
 outside the thanks line, no dashes as punctuation, no "now you can". The
 tool prints a note for a shipped line that reads like an advert.
 
-## 0.13.0
+## 0.13.1
 
 - Bought and Broken lists what you bought to disenchant and what it gave.
 - The Sell list shows each listing's deposit.
