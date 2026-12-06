@@ -5,6 +5,14 @@
 local _, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.13.0", lines = {
+        "Bought and Broken lists what you bought to disenchant and what it gave.",
+        "The Sell list shows each listing's deposit.",
+        "Profit numbers show in green or red.",
+        "Smelting ore for bars is part of the plan.",
+        "The way there walks around zones too high for you.",
+        "The way there leads a ghost back to its body.",
+    } },
     { version = "0.12.0", lines = {
         "Post at Minimum Profit keeps listings above a profit you pick.",
         "Minimums by Profession sets a lowest price for each profession.",
@@ -21,10 +29,5 @@ ns.WHATS_NEW = {
         "Stack counts show on the corner of item icons.",
         "Items show a small mark and colour for what to do with them.",
         "The sell list shows each price in gold, silver and copper coins.",
-    } },
-    { version = "0.9.0", lines = {
-        "All your Blackthornes add-ons now open in one window, with a button for each add-on down the side.",
-        "The window moves beside the auction house, mailbox, vendor and trainer when you open them.",
-        "The auction house now shows the price of the item you searched for.",
     } },
 }
