@@ -10,6 +10,8 @@
 --   5. A row's left-click opens, right-click opens settings, middle and
 --      shift go to their own jobs, and fall back to open when not given.
 --   6. The menu lays out a row for each addon, sized to its longest name.
+--   7. A button drawer took the shared button (gave it a new parent): we
+--      no longer place it back on the minimap ring, and own buttons can ask.
 
 local NAMES = { "CreateFrame", "UIParent", "Minimap", "GameTooltip", "C_Timer", "time",
     "BlackthornesMinimap", "UISpecialFrames", "IsShiftKeyDown", "GetCursorPosition" }
@@ -123,6 +125,23 @@ assert(not menu:IsShown(), "a second click closes it")
 assert(SM.MenuWidth({}, nil) == 200, "never under the least width")
 assert(SM.MenuWidth({ 300 }, nil) == 300 + 10 + 24 + 10 + 10 + 12 + 4, "the longest name fits")
 assert(SM.MenuWidth({ 100 }, 180) == 250, "the plate and close gem fit")
+
+-- 7. A button drawer takes the shared button.
+local shared = BlackthornesMinimap.button
+assert(shared, "the shared button was built")
+local placed = 0
+shared.ClearAllPoints = function() placed = placed + 1 end
+shared.GetParent = function() return Minimap end
+SM.Reposition()
+assert(placed == 1, "on the minimap, it sits on the ring")
+local drawer = Object()
+shared.GetParent = function() return drawer end
+SM.Reposition()
+assert(placed == 1, "taken by a drawer, it stays where the drawer put it")
+assert(SM.TakenAway(shared) == true, "TakenAway says so")
+shared.GetParent = function() return Minimap end
+assert(SM.TakenAway(shared) == false, "back on the minimap, it is ours again")
+assert(SM.TakenAway(nil) == false, "no button, nothing taken")
 
 for _, name in ipairs(NAMES) do _G[name] = saved[name] end
 print("test_sharedminimap: ok")

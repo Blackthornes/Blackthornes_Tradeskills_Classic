@@ -56,6 +56,8 @@ local TINTS = {
     point = { 1.00, 0.82, 0.32 },
     arrived = { 0.31, 0.95, 0.55 },
     rest = { 0.55, 0.65, 1.00 },
+    -- The run back to your body, a ghostly blue.
+    ghost = { 0.62, 0.72, 0.80 },
 }
 
 --------------------------------------------------------------------------------
@@ -360,7 +362,8 @@ function ArrowUI:Draw(force)
     self.check:SetShown(arrived)
     self.mark:SetShown(not pointing and not arrived)
 
-    local tint = pointing and TINTS.point or arrived and TINTS.arrived or TINTS.rest
+    local ghost = type(state.trip) == "table" and state.trip.corpse == true
+    local tint = pointing and (ghost and TINTS.ghost or TINTS.point) or arrived and TINTS.arrived or TINTS.rest
     -- The blade carries its own gold and light; only its glow is tinted.
     self.arrow:SetVertexColor(1, 1, 1)
     self.arrowGlow:SetVertexColor(tint[1], tint[2], tint[3])

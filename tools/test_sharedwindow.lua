@@ -28,6 +28,8 @@
 --      (Close(true)) lets it go back to the addon open before.
 --  11. Dragged while docked it keeps that spot by the game's window; a small
 --      window keeps where it was dragged; Set Default puts every one back.
+--  12. Docked at the vendor it takes the vendor window's layer (never
+--      above MEDIUM), so the game's pop-ups show over it; elsewhere HIGH.
 
 local NAMES = { "CreateFrame", "UIParent", "C_Timer", "time", "BlackthornesWindow",
     "UISpecialFrames", "GetCursorPosition", "GetTime", "MailFrame", "OpenMailFrame", "MerchantFrame", "AuctionFrame" }
@@ -418,6 +420,34 @@ do
     SW.ResetAllSpots()
     assert(dbA.windowSpots == nil, "Set Default forgets it")
     assert(small.point[1] == "CENTER" and small.point[5] == 40, "and puts it back where it started")
+end
+
+-- 12. Pop-ups over the window at the vendor.
+do
+    local layer
+    frame.SetFrameStrata = function(_, strata) layer = strata end
+    MerchantFrame.GetFrameStrata = function() return "MEDIUM" end
+    SW.Open("gamma")
+    now = now + 5
+    SW.Arrived("vendor")
+    assert(SW.Docked() and layer == "MEDIUM", "docked at the vendor: the vendor's layer")
+    SW.Left("vendor")
+    assert(not SW.Docked() and layer == "HIGH", "the vendor closes: HIGH again")
+    now = now + 5
+    SW.Arrived("mail")
+    assert(SW.Docked() and layer == "HIGH", "beside the mailbox: HIGH")
+    SW.Left("mail")
+    for _, case in ipairs({ { say = function() error("secret") end, want = "MEDIUM", what = "won't say" },
+        { say = function() return "HIGH" end, want = "MEDIUM", what = "says HIGH" },
+        { say = function() return "LOW" end, want = "LOW", what = "says LOW" } }) do
+        MerchantFrame.GetFrameStrata = case.say
+        now = now + 5
+        SW.Arrived("vendor")
+        assert(SW.Docked() and layer == case.want, "a vendor window that " .. case.what .. ": " .. case.want)
+        SW.Left("vendor")
+        assert(layer == "HIGH", "and HIGH once it closes (" .. case.what .. ")")
+    end
+    frame.SetFrameStrata, MerchantFrame.GetFrameStrata = nil, nil
 end
 
 SW.SetOn(false)

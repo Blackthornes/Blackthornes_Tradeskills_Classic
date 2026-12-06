@@ -72,13 +72,13 @@ function TravelMap.PointSpot(mapID, point)
 end
 
 --- The trip as lines: { { kind, from = {continent, north, west}, to = ... } },
---- from where you stand through every step still ahead. A Hearthstone has
---- no line; it starts the next one where it lands.
+--- from where you stand through every step still ahead. A Hearthstone or
+--- teleport has no line; it starts the next one where it lands.
 function TravelMap.Legs(plan, here)
     local legs = {}
     local at = here
     for _, step in ipairs(plan and plan.steps or {}) do
-        if step.kind == "hearth" then
+        if step.kind == "hearth" or step.kind == "teleport" then
             at = step.to
         elseif step.kind == "walk" then
             legs[#legs + 1] = { kind = "walk", from = at, to = step.to }

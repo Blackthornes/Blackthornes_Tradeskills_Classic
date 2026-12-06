@@ -18,8 +18,9 @@
 --
 -- Choices and values: textSize ("normal", "large", "larger"), windowStyle
 -- ("titanforged", "blizzard"), effects ("full", "subtle", "off"),
--- useTomTom and arrowRoute (true or false), arrowSize (50, 75 or 100),
--- muteSounds (true or false).
+-- useTomTom, arrowRoute, arrowTeleports, arrowDanger, arrowTrail and
+-- arrowCorpse (true or false), arrowSize (50, 75 or 100), muteSounds (true
+-- or false).
 --
 -- Mute All Sounds (a player asked, the owner said build it, 2026-11-12):
 -- one switch quiets every sound every Blackthornes addon plays. The state
@@ -43,7 +44,8 @@ ns.SharedChoices = Shared
 
 Shared.CHOICES = {
     textSize = true, windowStyle = true, effects = true,
-    useTomTom = true, arrowRoute = true, arrowSize = true,
+    useTomTom = true, arrowRoute = true, arrowTeleports = true, arrowDanger = true,
+    arrowTrail = true, arrowCorpse = true, arrowSize = true,
     muteSounds = true,
 }
 
