@@ -101,9 +101,21 @@ function WayArrow:AimAt(place, title)
     return self:Aim({ name = title, zone = place.zone, map = mapID, x = x / 100, y = y / 100 })
 end
 
+
+--- Take off the gold map marker (UI/SpotMarker.lua) laid with this arrow,
+--- so nothing is left behind once the arrow is put away. A marker laid by
+--- something else stays.
+local function ClearMarker(arrow)
+    local marker = ns.SpotMarker
+    if marker and type(marker.current) == "table" and marker.current.arrow == arrow then
+        pcall(marker.Clear, marker)
+    end
+end
+
 --- Put the arrow away.
 function WayArrow:Clear()
     if ns.charDb then ns.charDb.wayArrowPlace = nil end
+    ClearMarker(self)
     self:Changed()
 end
 
