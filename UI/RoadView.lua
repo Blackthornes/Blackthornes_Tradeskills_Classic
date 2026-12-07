@@ -121,7 +121,7 @@ local function CreateRow(row)
     Fit(row.queue)
     row.queue:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -22)
 
-    row.way = Widgets.CreateButton(row, L["Show the Way"], function()
+    row.way = Widgets.CreateButton(row, L["Take Me There"], function()
         local profession = Picked()
         if row.data and profession then
             ns.RoadPlan:ShowTheWay(row.data, profession.line, profession.name)
@@ -238,7 +238,7 @@ function RoadView.StepMenu(step)
     lines[#lines + 1] = { text = L["Queue Step"], run = function() RoadView:QueueStep(step) end }
     local place = ns.RoadPlan:PlaceFor(step, profession and profession.line)
     if place then
-        lines[#lines + 1] = { text = L["Show the Way"], run = function()
+        lines[#lines + 1] = { text = L["Take Me There"], run = function()
             ns.RoadPlan:ShowTheWay(step, profession.line, profession.name)
         end }
     end
