@@ -176,6 +176,13 @@ function Auctions:GetOwnPostedCount(itemID)
     return record.items[itemID] or 0
 end
 
+--- Has the game shown this character its auctions at this house yet?
+--- GetOwnPostedCount's 0 only means "none up" once it has.
+function Auctions:HasOwnReading()
+    local record = self:HouseTable(self:CurrentHouse())
+    return type(record.byCharacter) == "table" and record.byCharacter[CharacterKey()] ~= nil
+end
+
 --- The auction IDs of an item you had listed at the last read this session,
 --- as a set, or nil when nothing has been read since login.
 function Auctions:GetOwnedIDs(itemID)
