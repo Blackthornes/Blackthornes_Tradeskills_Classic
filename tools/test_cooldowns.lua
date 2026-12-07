@@ -14,6 +14,8 @@
 --      none with the setting off.
 --   6. The Salt Shaker is kept while carried and dropped once it is gone.
 --   7. Butler's Craft makes a ready cooldown craft that is not queued.
+--   8. A spell or item read of 0 at login never makes a saved cooldown
+--      with days left ready; only the profession window can (seen 2026-12-07).
 
 local now, clock = 1000000, 500
 time = function() return now end
@@ -253,6 +255,33 @@ Cooldowns:OnEnable()
 RunTimers()
 check("reads once the fight ends", Cooldowns.readAfterCombat, true)
 InCombatLockdown = function() return false end
+
+print("\na 0 read at login with days left")
+-- Seen 2026-12-07: "cooldown ready" at login for a cooldown with days
+-- left. The client answered 0 for the spell's cooldown at the login read.
+selfKey = WITHER
+cooling[18560] = nil
+ns.db.professionCooldowns[WITHER] = { ["spell:18560"] = { name = "Mooncloth", group = "Mooncloth",
+  recipeID = 18560, readyAt = now + 3 * 86400, told = now - 86400, seen = true } }
+timers = {}
+local said = #printed
+Cooldowns:OnEnable()
+RunTimers()
+check("readyAt is kept", ns.db.professionCooldowns[WITHER]["spell:18560"].readyAt, now + 3 * 86400)
+check("no cooldown ready line", #printed, said)
+check("still not ready", Cooldowns:ReadyHere(18560), false)
+carried[15846] = 1
+ns.db.professionCooldowns[WITHER]["item:15846"] = { name = "Salt Shaker", group = "Salt Shaker",
+  itemID = 15846, readyAt = now + 2 * 86400, seen = true }
+itemCooling[15846] = nil
+Cooldowns:Read()
+check("an item read of 0 keeps it too", ns.db.professionCooldowns[WITHER]["item:15846"].readyAt, now + 2 * 86400)
+carried[15846] = 0
+recipeLeft[18560] = 0
+Cooldowns:NoteRecipe(18560, { name = "Mooncloth" })
+check("the profession window saying ready is believed",
+  ns.db.professionCooldowns[WITHER]["spell:18560"].readyAt, now)
+selfKey = ANA
 
 print("")
 if failures > 0 then

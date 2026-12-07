@@ -213,8 +213,11 @@ end
 
 --- Put what was read on the character's entry. `left` nil means unread:
 --- nothing changes. A ready one keeps the moment it came ready, so it is
---- said once, not on every read.
-local function Note(characterKey, id, fields, left, wait)
+--- said once, not on every read. A spell or item read of 0 can be wrong
+--- (seen 2026-12-07: 0 at login for a cooldown with days left, said as
+--- ready), so it never pulls a saved time still to come forward; only the
+--- profession window's read (`sure`) can.
+local function Note(characterKey, id, fields, left, wait, sure)
     local store = Store()
     if not (store and characterKey) then return end
     local entries = store[characterKey]
@@ -242,7 +245,7 @@ local function Note(characterKey, id, fields, left, wait)
         local before = entry.readyAt
         if left > 0 then
             entry.readyAt = now + math.floor(left + 0.5)
-        elseif not before or before > now then
+        elseif not before or (sure and before > now) then
             entry.readyAt = now
         end
         if entry.readyAt ~= before then Cooldowns.version = Cooldowns.version + 1 end
@@ -285,7 +288,7 @@ function Cooldowns:NoteRecipe(recipeID, info)
         if not (entries and entries["spell:" .. recipeID]) then return end
     end
     local name = type(info) == "table" and type(info.name) == "string" and info.name or nil
-    Note(key, "spell:" .. recipeID, { name = name, recipeID = recipeID, track = known }, left)
+    Note(key, "spell:" .. recipeID, { name = name, recipeID = recipeID, track = known }, left, nil, true)
 end
 
 --- Read every cooldown the character playing has.
