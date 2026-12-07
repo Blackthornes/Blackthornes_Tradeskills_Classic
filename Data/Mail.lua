@@ -312,9 +312,13 @@ function Mail:Read()
         -- top-up it filled against it, so one already taken stops showing
         -- as on its way. Cash on delivery is what you pay, not gold here.
         money = money + (tonumber(mail.money) or 0)
-        for _, attachment in ipairs(mail.attachments) do
-            counts[attachment.itemID] =
-                (counts[attachment.itemID] or 0) + attachment.quantity
+        -- A COD mail's items are not yours until you pay, and Take Next
+        -- Batch leaves them (the audit, 2026-12-07).
+        if (tonumber(mail.cod) or 0) == 0 then
+            for _, attachment in ipairs(mail.attachments) do
+                counts[attachment.itemID] =
+                    (counts[attachment.itemID] or 0) + attachment.quantity
+            end
         end
     end
 
