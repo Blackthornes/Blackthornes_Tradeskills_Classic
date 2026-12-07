@@ -799,7 +799,7 @@ function Auctions:ReadOwned(opts)
     -- which is authoritative in a way that event timing is not. Several items
     -- can be waiting at once, each settled by its own item ID.
     local Posting = ns.Posting
-    local waiting
+    local waiting, lookAgain
     if Posting and Posting.AllPending then
         waiting = Posting:AllPending()
     else
@@ -831,9 +831,31 @@ function Auctions:ReadOwned(opts)
             end
             local gained = posted - (pending.postedBefore or 0)
 
-            if opts.final or gained >= wanted or (wanted == 1 and appeared) then
+            local found = gained >= wanted or (wanted == 1 and appeared)
+            if found then
+                Posting:ResolvePending(posted, appeared, pending)
+            elseif opts.final and not pending.lookedAgain then
+                -- The last reading of a query, and the new listing is not
+                -- there. A commodity can take longer to show in your list than
+                -- the query's answer does: Black Lotus listed fine was called
+                -- missing. One more query is asked for before saying so.
+                pending.lookedAgain = true
+                pending.awaiting = true
+                pending.lookedAgainAt = GetTime and GetTime() or nil
+                lookAgain = lookAgain or {}
+                lookAgain[#lookAgain + 1] = { pending = pending, posted = posted, appeared = appeared }
+            elseif opts.final then
                 Posting:ResolvePending(posted, appeared, pending)
             end
+        end
+    end
+
+    -- One more query for every listing still not seen. If it cannot go out,
+    -- they are settled by this reading as before.
+    if lookAgain and not self:Refresh({ priority = ns.AHQueue.PRIORITY.urgent, force = true }) then
+        for _, again in ipairs(lookAgain) do
+            again.pending.awaiting = nil
+            Posting:ResolvePending(again.posted, again.appeared, again.pending)
         end
     end
 

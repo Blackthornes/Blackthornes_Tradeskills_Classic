@@ -109,6 +109,7 @@ ns.Posting = {
         resolved[#resolved + 1] = posted
         self.pending = nil
     end,
+    AllPending = function(self) return { self.pending } end,
 }
 
 local function StartPending(itemID, postedBefore)
@@ -166,8 +167,33 @@ RunUntil(4.0)
 check("no failure claimed while reads remain", #resolved, 0)
 
 RunUntil(6.0)
-check("reported once every read had its chance", #resolved, 1)
+check("its last read asks once more instead of failing", #resolved, 0)
+
+RunUntil(12.0)
+check("reported once the second query had its chance", #resolved, 1)
 check("reported as not listed, not as unknown", resolved[1], 0)
+
+print("")
+print("a commodity that shows after the last read")
+
+-- Black Lotus, Gift of Arthas and Magic Resistance Potion listed fine and
+-- were called missing: the query's last read came back before the new
+-- commodity auction was in the list.
+clock, timers, listed = 0, {}, {}
+ns.db.postedAuctions = nil
+listed[1] = { itemID = 13468, quantity = 2 }
+StartPending(13468, 2)
+ns.Posting.pending.isCommodity = true
+ns.Posting.pending.quantity = 5
+
+Auctions:Refresh({ force = true })
+RunUntil(5.0)
+check("no warning from a last read without it", #resolved, 0)
+
+listed[2] = { itemID = 13468, quantity = 5 }
+RunUntil(12.0)
+check("settled once the next query shows it", #resolved, 1)
+check("settled as listed", resolved[1], 7)
 
 print("")
 print("posting a second of something already listed")
@@ -223,8 +249,12 @@ StartPending(2447, 0)
 -- having answered, so it settles the listing immediately -- including as a
 -- failure, which is the one case where saying so straight away is right.
 Auctions:OnOwnedAuctionsUpdated()
-check("the announcement settled it at once", #resolved, 1)
+check("the announcement without it asks once more", #resolved, 0)
+Auctions:OnOwnedAuctionsUpdated()
+check("a second announcement without it settles it", #resolved, 1)
 check("and settled it as not listed", resolved[1], 0)
+RunUntil(clock + 10)
+check("the second query's reads do not settle it again", #resolved, 1)
 
 print("")
 print("reading owned auctions")
