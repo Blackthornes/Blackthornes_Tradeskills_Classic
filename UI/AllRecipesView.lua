@@ -403,6 +403,7 @@ function AllRecipesView.Refresh()
 
     awaitingItemData = false
     widgets.list:SetData(rows)
+    widgets.rows = rows
 
     widgets.emptyLabel:SetShown(#rows == 0)
     if Widgets.EmptyAction then Widgets.EmptyAction(widgets.emptyLabel, nil) end
@@ -420,6 +421,20 @@ function AllRecipesView.Refresh()
     end
 
     widgets.countLabel:SetText(L.Format("%d recipes. %d ignored. Click a heading to sort.", #rows, ignored))
+end
+
+--- The rows Queue All takes: those on screen with a Keep number of their
+--- own, not ignored. The usual number is left out here, or every grey and
+--- money-losing recipe in the list would be queued.
+function AllRecipesView.QueueRows()
+    local picked = {}
+    for _, analysis in ipairs(widgets.rows or {}) do
+        if not analysis.ignored and analysis.outputItemID and ns.StockBox
+            and ns.StockBox.Own(analysis.outputItemID) then
+            picked[#picked + 1] = analysis
+        end
+    end
+    return picked
 end
 
 --------------------------------------------------------------------------------
@@ -550,8 +565,27 @@ function AllRecipesView.Build(container)
     countLabel:SetPoint("BOTTOMLEFT", 8, 8)
     widgets.countLabel = countLabel
 
+    -- Queue All, as on My Crafts (a player's ask, 2026-12-10).
+    local queueAll = Widgets.CreateButton(container, L["Queue All"], function()
+        if ns.ProfitTab and ns.ProfitTab.QueueRows then
+            ns.ProfitTab.QueueRows(AllRecipesView.QueueRows())
+        end
+    end, { width = 90, height = 20,
+           tooltip = L["Queues every craft in this list up to Keep in Stock, less what you have or have queued."] })
+    -- Wider for a longer label (a German one), never "...".
+    local label = rawget(queueAll, "label")
+    if type(label) == "table" and Theme.TextWidth then
+        local text = Theme.TextWidth(label)
+        local ok, width = pcall(queueAll.GetWidth, queueAll)
+        if type(text) == "number" and ok and type(width) == "number" and text + 12 > width then
+            queueAll:SetWidth(math.ceil(text + 12))
+        end
+    end
+    queueAll:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -8, 2)
+    widgets.queueAll = queueAll
+
     local colors = Theme.CreateLabel(container, "tiny", "dim", "RIGHT")
-    colors:SetPoint("BOTTOMRIGHT", -8, 8)
+    colors:SetPoint("BOTTOMRIGHT", queueAll, "BOTTOMLEFT", -12, 6)
     colors:SetText(L["Grey, yellow, green and orange dots are skill-up colors."])
     widgets.colorsLabel = colors
 

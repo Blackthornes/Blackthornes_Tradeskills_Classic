@@ -305,6 +305,28 @@ local words = {}
 for _, b in ipairs(buttons) do words[b.text] = true end
 check(words["Confirm"] and words["Use Usual"] and words["-"] and words["+"], "its buttons")
 
+-- 7. Queue All (a player's ask, 2026-12-10): the button is on this view
+--    too, and takes the rows on screen with a Keep number of their own,
+--    never an ignored one or one on the usual number.
+do
+  state.profession = nil; state.search = ""; state.hideIgnored = false; state.hideGrey = false
+  ns.db.postLimits = { [100] = 4, [300] = 2, [600] = 5 }
+  View.Refresh()
+  local queueAll
+  for _, b in ipairs(buttons) do if b.text == "Queue All" then queueAll = b.button end end
+  check(queueAll ~= nil and widgets.queueAll == queueAll, "All Recipes has a Queue All button")
+  local given
+  ns.ProfitTab = { QueueRows = function(rows) given = rows end }
+  queueAll.onClick()
+  local ids = {}
+  for _, row in ipairs(given or {}) do ids[#ids + 1] = row.recipeID end
+  table.sort(ids)
+  check(table.concat(ids, ",") == "1,3", "Queue All takes own numbers only, not ignored: " .. table.concat(ids, ","))
+  state.search = "bag"; View.Refresh(); queueAll.onClick()
+  check(#given == 1 and given[1].recipeID == 1, "and only what the filters show")
+  state.search = ""; ns.ProfitTab = nil; ns.db.postLimits = { [100] = 4 }; View.Refresh()
+end
+
 -- 6. The profession picked on My Crafts or Recipes to Learn carries over
 --    (a player's ask, 2026-11-27), with the real Logic/Profit.lua pick.
 do
