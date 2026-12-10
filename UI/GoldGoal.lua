@@ -46,6 +46,7 @@ local GLOW = ([[Interface\AddOns\%s\Media\Frame\Glow]]):format(ADDON)
 -- Drawn by tools/make_gold_art.py; rerun it, never edit the TGAs.
 local GEM = ([[Interface\AddOns\%s\Media\Frame\GoldGem]]):format(ADDON)
 local SPARKLE = ([[Interface\AddOns\%s\Media\Frame\GoldSparkle]]):format(ADDON)
+local ROUND = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
 
 -- Window effects: { star's grow, star's dim, seconds a breath, sweep's
 -- light, sweep's speed in pixels a second, rest between sweeps, and the
@@ -444,6 +445,10 @@ function GoldGoalUI:Build()
     self.cheerLine = cheer
 
     self.grip = BuildGrip(frame)
+    -- The round See-Through button in the top right corner (the owner,
+    -- 2026-12-10), as Farmer's panels have it.
+    self.round = GoldGoalUI.MakeRound(frame)
+    self.round:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
     self.floats, self.coins = {}, {}
     self:MakeMotion()
 
@@ -453,6 +458,7 @@ function GoldGoalUI:Build()
     self.glass = { frame.background, ring.background, track.background }
     for _, halo in ipairs(frame.haloTextures or {}) do self.glass[#self.glass + 1] = halo end
     self:ApplySeeThrough()
+    self:PaintRound()
 
     frame:Hide()
     self:Place()
@@ -594,7 +600,74 @@ function GoldGoalUI:SetSeeThrough(level)
     ns.Config:Set("goldTrackerSeeThrough", level)
     self.glassTarget = nil
     self:ApplySeeThrough()
+    self:PaintRound()
     return true
+end
+
+--- The level the round button brings back: the last one picked
+--- (goldTrackerSeeThroughLast, never rename), More until one is.
+function GoldGoalUI.LastSeeThrough()
+    local last = tonumber(ns.Config and ns.Config:Get("goldTrackerSeeThroughLast"))
+    if last and GoldGoalUI.SEE_THROUGH[last] then return last end
+    return 2
+end
+
+--- The round button: Off, or back to the last level. An open Settings
+--- page follows.
+function GoldGoalUI:FlipSeeThrough()
+    local level = GoldGoalUI.SeeThroughLevel()
+    if level > 0 then
+        ns.Config:Set("goldTrackerSeeThroughLast", level)
+        self:SetSeeThrough(0)
+    else
+        self:SetSeeThrough(GoldGoalUI.LastSeeThrough())
+    end
+    if ns.UI and ns.UI.RefreshSettings then pcall(ns.UI.RefreshSettings, ns.UI) end
+end
+
+function GoldGoalUI:PaintRound()
+    local round = self.round
+    if not round then return end
+    local on = GoldGoalUI.SeeThroughLevel() > 0
+    round.half:SetVertexColor(Theme.Unpack(on and "accentHi" or "accent"))
+    round.half:SetAlpha(on and 1 or 0.75)
+end
+
+--- The round See-Through button (Farmer's panels have the same): a dark
+--- disc with its left half gold, brighter while see-through, "See-Through:"
+--- on its hover. `size` 14.
+function GoldGoalUI.MakeRound(parent, size)
+    size = tonumber(size) or 14
+    local face = size * 13 / 16
+    local round = CreateFrame("Button", nil, parent)
+    round:SetSize(size, size)
+    round.back = round:CreateTexture(nil, "ARTWORK")
+    round.back:SetAllPoints()
+    round.back:SetTexture(ROUND)
+    round.back:SetVertexColor(Theme.Unpack("border"))
+    round.face = round:CreateTexture(nil, "ARTWORK", nil, 1)
+    round.face:SetPoint("CENTER")
+    round.face:SetSize(face, face)
+    round.face:SetTexture(ROUND)
+    round.face:SetVertexColor(Theme.Unpack("glass"))
+    round.half = round:CreateTexture(nil, "ARTWORK", nil, 2)
+    round.half:SetPoint("LEFT", round.face, "LEFT", 0, 0)
+    round.half:SetSize(face / 2, face)
+    round.half:SetTexture(ROUND)
+    round.half:SetTexCoord(0, 0.5, 0, 1)
+    round:SetScript("OnClick", function() GoldGoalUI:FlipSeeThrough() end)
+    round:SetScript("OnEnter", function(self)
+        self.back:SetVertexColor(Theme.Unpack("accent"))
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L["See-Through:"], Theme.Unpack("heading"))
+        GameTooltip:Show()
+    end)
+    round:SetScript("OnLeave", function(self)
+        self.back:SetVertexColor(Theme.Unpack("border"))
+        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+    return round
 end
 
 --- Show or hide the bar as the setting says.

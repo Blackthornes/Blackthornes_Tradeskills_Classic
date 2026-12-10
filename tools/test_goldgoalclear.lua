@@ -194,5 +194,23 @@ check("off puts the shadow back", title.shadowA == 0)
 check("off stops the watcher", UI.seeWatch.scripts.OnUpdate == nil)
 check("a level it lacks is refused", UI:SetSeeThrough(7) == false and settings.goldTrackerSeeThrough == 0)
 
+-- The round See-Through button (the owner, 2026-12-10), as Farmer's panels
+-- have it: in the top right corner, Off or back to the last level picked
+-- (More until one is), and it follows a change made elsewhere.
+local round = UI.round
+check("the round button is on the bar", round ~= nil and round.parent == frame)
+check("in the top right corner", round.points[1] and round.points[1][1] == "TOPRIGHT" and round.points[1][2] == frame)
+round.scripts.OnClick(round)
+check("a click turns it on at More", settings.goldTrackerSeeThrough == 2)
+check("its gold brightens", round.half.alpha == 1)
+UI:SetSeeThrough(3)
+round.scripts.OnClick(round)
+check("a click turns it off", settings.goldTrackerSeeThrough == 0 and settings.goldTrackerSeeThroughLast == 3)
+check("its gold dims", round.half.alpha < 1)
+round.scripts.OnClick(round)
+check("and back to the last level", settings.goldTrackerSeeThrough == 3)
+UI:SetSeeThrough(0)
+check("a change from Settings dims it too", round.half.alpha < 1)
+
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end
 print(("\n%d checks passed"):format(checks))
