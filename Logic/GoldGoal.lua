@@ -28,6 +28,10 @@
 -- `goldGoalCharacters[guid]` (the same fields; never rename it), so the
 -- realm's goal is left as it was. Today, this week and where the gold came
 -- from stay the realm's: the gold log is kept per realm.
+--
+-- With no realm to be told (Forever's blank realm name, 2026-12-10), the
+-- goal on All Characters is kept in `goldGoalCharacters[guid]` too, since
+-- the total then counts only the one playing (GoldGoal:Record).
 
 local _, ns = ...
 local L = ns.L or setmetatable({ Format = string.format }, { __index = function(_, key) return key end })
@@ -236,14 +240,43 @@ local function CharacterRecord(create)
     return record
 end
 
+-- A realm name as saved, or nil for none ("?" and "UnknownRealm" are what
+-- was written when the client would not say).
+local function KnownRealm(name)
+    if type(name) ~= "string" or name == "" or name == "?" or name == "UnknownRealm" then return nil end
+    return name
+end
+
+--- The key this realm and side's goal is kept under, or nil when the realm
+--- can't be told. Config's key while it reads whole; else the realm and side
+--- the character's record names, so a side read blank for a moment does not
+--- file the goal under "Neutral".
+function GoldGoal:RealmGoalKey()
+    local realmKey = ns.Config and ns.Config:GetRealmKey()
+    if type(realmKey) == "string" and not realmKey:find("^UnknownRealm%-")
+        and not realmKey:find("%-Neutral$") then
+        return realmKey
+    end
+    local realm, faction = self:Here()
+    realm = KnownRealm(realm)
+    if realm and type(faction) == "string" and faction ~= "" then return realm .. "-" .. faction end
+    if type(realmKey) == "string" and not realmKey:find("^UnknownRealm%-") then return realmKey end
+    return nil
+end
+
 --- This realm and side's goal record, or the character playing's while it
 --- counts only that one, made when `create`.
+---
+--- Forever's GetRealmName is blank (1.60.1), and a character on a server
+--- none of the account's others are on has no realm to be told. The total
+--- then counts only the one playing, so its goal is kept as that
+--- character's own (a player's report, 2026-12-10: Gold Goal: saved nothing
+--- on All Characters and the bar stayed on "No goal yet").
 function GoldGoal:Record(create)
     if not ns.db then return nil end
     if self:OnlyThisCharacter() then return CharacterRecord(create) end
-    local realmKey = ns.Config and ns.Config:GetRealmKey()
-    -- A realm or side the client would not read is no place to keep one.
-    if not realmKey or realmKey:find("^UnknownRealm%-") then return nil end
+    local realmKey = self:RealmGoalKey()
+    if not realmKey then return CharacterRecord(create) end
 
     if type(ns.db.goldGoals) ~= "table" then
         if not create then return nil end
