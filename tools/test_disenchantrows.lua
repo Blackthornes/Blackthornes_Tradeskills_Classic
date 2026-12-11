@@ -9,6 +9,11 @@
 --      leaves them out.
 --   4. Each bag row carries the link of the first copy carried, for the
 --      upgrade arrow; a link the client will not hand over leaves it off.
+--   5. What the player keeps is not offered to break: Butler's Always
+--      Keep (or bank, or mail to another character) hides the row, Keep
+--      All on This Character hides it, and a kept number shows only the
+--      copies past it (Discord, 2026-12-11: kept items still showed on My
+--      Bags).
 
 local GLOBALS = { "C_Item", "C_Container", "GetTime", "CreateFrame", "time" }
 local saved = {}
@@ -214,6 +219,56 @@ check("a row carries the link of the first copy carried", bagByID[1001].link == 
 check("each item its own", bagByID[1002].link == LINKS[5])
 check("a link the client will not hand over is left off, not an error",
     bagByID[1011] ~= nil and bagByID[1011].link == nil)
+
+print("\nkept items are not offered to break")
+
+ns.db = {}
+ns.Config.GetCharacterKey = function() return "Player-1-00000001" end
+assert(loadfile(lfs_cwd .. "/Logic/KeepHere.lua"))("Blackthornes_TS", ns)
+assert(loadfile(lfs_cwd .. "/Logic/QueueActions.lua"))("Blackthornes_TS", ns)
+
+local function BagRows()
+    local byID = {}
+    for _, row in ipairs(Disenchant:GetBagRows({ beatsOnly = false })) do byID[row.itemID] = row end
+    return byID
+end
+
+local savedButler = rawget(_G, "BlackthornesButler")
+local choices, butlerKeeps = {}, {}
+_G.BlackthornesButler = {
+    Verdicts = {
+        Choice = function(_, itemID) return choices[itemID] end,
+        IsMe = function() return false end,
+    },
+    KeepHere = { Count = function(_, itemID) return butlerKeeps[itemID] end },
+}
+
+check("nothing kept, every row shows", BagRows()[1002] ~= nil and BagRows()[1011] ~= nil)
+
+choices[1002] = "keep"
+check("Butler's Always Keep hides the row", BagRows()[1002] == nil)
+choices[1002] = "mail"
+check("Always mail to another character hides it", BagRows()[1002] == nil)
+choices[1002] = "sell"
+check("a sell verdict leaves it", BagRows()[1002] ~= nil)
+
+ns.KeepHere:Set(1011, ns.KeepHere.MOST)
+check("Keep All on This Character hides the row", BagRows()[1011] == nil)
+ns.KeepHere:Set(1011, 0)
+check("a cleared keep shows it again", BagRows()[1011] ~= nil)
+
+butlerKeeps[1001] = 1
+local partial = BagRows()[1001]
+check("a kept number shows only the copies past it",
+    partial ~= nil and partial.count == 1)
+ns.KeepHere:Set(1001, 2)
+check("keeping every copy carried hides the row", BagRows()[1001] == nil)
+ns.KeepHere:Set(1001, 0)
+butlerKeeps[1001] = nil
+
+_G.BlackthornesButler.Verdicts.Choice = function() error("broken") end
+check("a Butler that errors hides nothing", BagRows()[1002] ~= nil)
+_G.BlackthornesButler = savedButler
 
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end
 

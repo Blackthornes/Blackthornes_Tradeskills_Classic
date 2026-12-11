@@ -948,7 +948,29 @@ local function BagLinks(wanted)
     return links
 end
 
---- Every disenchantable item in the bags.
+--- How many copies of an item the player keeps from being broken: every
+--- one when Butler keeps it (Always keep, bank, or mail to another
+--- character, as Disenchant Next leaves it), else the bigger of
+--- Tradeskills' and Butler's Keep on This Character. Read only, each in a
+--- pcall: a Butler that errors keeps nothing back (Discord, 2026-12-11:
+--- kept items still showed on My Bags).
+local function KeptFromBreaking(itemID)
+    local actions = ns.QueueActions
+    if actions and type(actions.ButlerKeeps) == "function" then
+        local ok, keeps = pcall(actions.ButlerKeeps, actions, itemID)
+        if ok and keeps == true then return math.huge end
+    end
+    local keep = ns.KeepHere
+    if keep and type(keep.Kept) == "function" then
+        local ok, count = pcall(keep.Kept, keep, itemID)
+        count = ok and tonumber(count) or 0
+        if keep.IsAll and keep.IsAll(count) then return math.huge end
+        if count > 0 then return count end
+    end
+    return 0
+end
+
+--- Every disenchantable item in the bags, less what the player keeps.
 --
 -- Its alternative is selling it: the auction value, or a vendor when it binds
 -- on pickup or the vendor pays more. An item that bound when it was equipped
@@ -970,6 +992,11 @@ function Disenchant:GetBagRows(opts)
     local links = BagLinks(wanted)
 
     for itemID, count in pairs(counts) do
+        -- Only the copies past a keep are offered to break.
+        if wanted[itemID] then
+            count = math.max(0, count - KeptFromBreaking(itemID))
+            if count <= 0 then wanted[itemID] = nil end
+        end
         if wanted[itemID] then
             local value, partial, breakdown = self:GetValue(itemID)
 
