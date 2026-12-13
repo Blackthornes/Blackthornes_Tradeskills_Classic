@@ -12,6 +12,9 @@
 --   6. The menu lays out a row for each addon, sized to its longest name.
 --   7. A button drawer took the shared button (gave it a new parent): we
 --      no longer place it back on the minimap ring, and own buttons can ask.
+--   8. With Farmer loaded, a middle-click on the shared button brings back
+--      its panels and the hover shows Farmer's line for it; without Farmer,
+--      no line and the click opens the menu.
 
 local NAMES = { "CreateFrame", "UIParent", "Minimap", "GameTooltip", "C_Timer", "time",
     "BlackthornesMinimap", "UISpecialFrames", "IsShiftKeyDown", "GetCursorPosition" }
@@ -142,6 +145,32 @@ assert(SM.TakenAway(shared) == true, "TakenAway says so")
 shared.GetParent = function() return Minimap end
 assert(SM.TakenAway(shared) == false, "back on the minimap, it is ours again")
 assert(SM.TakenAway(nil) == false, "no button, nothing taken")
+
+-- 8. Middle-click for Kills & Loot on the shared button.
+local function HoverLines()
+    local seen = {}
+    local old = GameTooltip.AddLine
+    GameTooltip.AddLine = function(_, text) seen[#seen + 1] = text end
+    shared.scripts.OnEnter(shared)
+    GameTooltip.AddLine = old
+    return table.concat(seen, "|")
+end
+local farmerCalls = {}
+BlackthornesMinimap.entries.farmer = { key = "farmer",
+    middle = function() farmerCalls[#farmerCalls + 1] = "middle" end,
+    middleTip = "Middle-click for Kills & Loot." }
+assert(HoverLines():find("Middle-click for Kills & Loot.", 1, true), "Farmer loaded: the hover names the middle-click")
+if menu:IsShown() then SM.ToggleMenu() end
+shared.scripts.OnClick(shared, "MiddleButton")
+assert(#farmerCalls == 1 and not menu:IsShown(), "middle-click brings back Farmer's panels, no menu")
+BlackthornesMinimap.entries.farmer = nil
+assert(not HoverLines():find("Middle-click", 1, true), "no Farmer, no line")
+shared.scripts.OnClick(shared, "MiddleButton")
+assert(menu:IsShown(), "no Farmer: a middle-click opens the menu")
+SM.ToggleMenu()
+shared.scripts.OnClick(shared, "LeftButton")
+assert(menu:IsShown(), "left-click still opens the menu")
+SM.ToggleMenu()
 
 for _, name in ipairs(NAMES) do _G[name] = saved[name] end
 print("test_sharedminimap: ok")

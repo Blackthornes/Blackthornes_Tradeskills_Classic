@@ -30,6 +30,12 @@
 -- parent. Once our button's parent is no longer the minimap, we stop
 -- placing it on the ring (`TakenAway`), so it stays where the drawer laid
 -- it. Each addon's own button asks the same.
+--
+-- Middle-click for Kills & Loot (FILE_VERSION 5, 2026-12-13, from
+-- Forever's FILE_VERSION 6): with Farmer loaded, a middle-click on the
+-- shared button runs Farmer's `middle` (it brings back its closed panels),
+-- and the hover shows Farmer's own line for it (`middleTip`, in Farmer's
+-- language files).
 
 local ADDON, ns = ...
 local L = ns.L or setmetatable({ Format = string.format }, { __index = function(_, key) return key end })
@@ -37,7 +43,7 @@ local L = ns.L or setmetatable({ Format = string.format }, { __index = function(
 local SharedMinimap = {}
 ns.SharedMinimap = SharedMinimap
 
-local FILE_VERSION = 4
+local FILE_VERSION = 5
 SharedMinimap.FILE_VERSION = FILE_VERSION
 
 local TITLE = "Blackthornes AddOns"
@@ -231,6 +237,14 @@ end
 -- The shared button
 --------------------------------------------------------------------------------
 
+--- Farmer's middle-click line, when Farmer is loaded and gives one.
+function SharedMinimap.FarmerTip(tip)
+    local farmer = hub.entries.farmer
+    if farmer and type(farmer.middle) == "function" and type(farmer.middleTip) == "string" then
+        tip:AddLine(farmer.middleTip, 0.7, 0.7, 0.7)
+    end
+end
+
 function SharedMinimap.Build()
     if hub.button then return hub.button end
     if not IsDrawer() or not Minimap or not CreateFrame then return nil end
@@ -239,7 +253,7 @@ function SharedMinimap.Build()
     button:SetSize(31, 31)
     button:SetFrameStrata("MEDIUM")
     button:SetFrameLevel(8)
-    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
 
     -- The badge is its own round dark face, so no square sits behind it.
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -272,7 +286,13 @@ function SharedMinimap.Build()
     end)
     button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
 
-    button:SetScript("OnClick", function()
+    button:SetScript("OnClick", function(_, mouseButton)
+        local farmer = hub.entries.farmer
+        if mouseButton == "MiddleButton" and farmer and type(farmer.middle) == "function" then
+            if hub.menu then hub.menu:Hide() end
+            pcall(farmer.middle)
+            return
+        end
         SharedMinimap.ToggleMenu()
     end)
 
@@ -284,6 +304,7 @@ function SharedMinimap.Build()
             GameTooltip:AddLine(entry.name, 0.5, 0.5, 0.5)
         end
         GameTooltip:AddLine(L["Click to pick an addon"], 0.7, 0.7, 0.7)
+        SharedMinimap.FarmerTip(GameTooltip)
         GameTooltip:AddLine(L["Drag to move it round the minimap"], 0.5, 0.5, 0.5)
         GameTooltip:Show()
     end)

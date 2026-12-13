@@ -38,6 +38,7 @@ Recipes.SKILL_LINE_PROFESSIONS = {
     [2948] = "Tailoring",      [197] = "Tailoring",
     [2939] = "Cooking",        [185] = "Cooking",
     [2942] = "First Aid",      [129] = "First Aid",
+    [2943] = "Fishing",        [356] = "Fishing",
 }
 
 local ENGLISH_PROFESSIONS = {}
@@ -161,7 +162,7 @@ function Recipes:GetProfessions()
         end
     end
 
-    -- Cooking and First Aid are missing from the game's list on Forever,
+    -- Cooking, First Aid and Fishing are missing from the game's list on Forever,
     -- so every reader lost them: Have Skill on Learn Next hid every Cooking
     -- recipe at 225 Cooking (Discord, 2026-12-03), and the road, wishlist,
     -- Butler and alts never saw the skill. Read them by their own lines.
@@ -177,12 +178,13 @@ function Recipes:GetProfessions()
     return professions
 end
 
---- Cooking and First Aid under both of Forever's lines, the classic one
---- last. The game's list of profession lines holds only the nine main
---- ones on Forever.
-Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 } }
+--- Cooking, First Aid and Fishing under both of Forever's lines, the
+--- classic one last. The game's list of profession lines holds only the
+--- nine main ones on Forever, so Fishing was missing from the Characters
+--- tab while the other two showed (Discord, 2026-12-06).
+Recipes.SECONDARY_LINES = { { 2939, 185 }, { 2942, 129 }, { 2943, 356 } }
 
---- Cooking and First Aid read by their own lines, each one learned and not
+--- Cooking, First Aid and Fishing read by their own lines, each one learned and not
 --- in `have` (English names already read). Each entry carries the classic
 --- line, so EnglishProfessionName knows it in any client language. A line
 --- the client won't answer, or reads at 0, adds nothing.
@@ -1160,6 +1162,94 @@ function Recipes.DroppedAll(saved)
     return true
 end
 
+--- What the game prints when a spell is unlearned ("You have unlearned
+--- %s."), as a pattern in the client's language.
+function Recipes.UnlearnedPattern()
+    local format = rawget(_G, "ERR_SPELL_UNLEARNED_S")
+    if type(format) ~= "string" or not format:find("%%") then format = "You have unlearned %s." end
+    local pattern = format:gsub("%%%d?%$?s", "\001"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0")
+    return "^" .. pattern:gsub("\001", "(.+)") .. "$"
+end
+
+--- Mark a profession this character just unlearned. Forever can go on
+--- reporting its old levels after it is dropped, so a read kept it saved
+--- and its crafts stayed on offer (a player dropped Leatherworking,
+--- 2026-12-08). The mark holds until a read shows other levels, which
+--- means it was learned again. Nothing is deleted.
+-- @param name  the profession's name in the client's language, or English
+-- @return true when a saved profession was marked
+function Recipes:MarkDropped(name)
+    local record = GetCharacterRecord(false)
+    if type(record) ~= "table" or type(name) ~= "string" then return false end
+
+    local english = Recipes.EnglishProfessionName(name)
+    local entry
+    for _, profession in ipairs(type(record.professions) == "table" and record.professions or {}) do
+        if type(profession) == "table" and profession.learned and (profession.name == name
+            or (english and Recipes.EnglishProfessionName(profession) == english)) then
+            entry = profession
+            break
+        end
+    end
+    if not entry then return false end
+    english = english or Recipes.EnglishProfessionName(entry) or entry.name
+
+    record.droppedProfessions = type(record.droppedProfessions) == "table" and record.droppedProfessions or {}
+    record.droppedProfessions[english] = {
+        level = tonumber(entry.skillLevel) or 0, max = tonumber(entry.maxSkillLevel) or 0, at = time(),
+    }
+    entry.learned, entry.skillLevel, entry.maxSkillLevel = false, 0, 0
+
+    local lines = type(record.professionLines) == "table" and record.professionLines or {}
+    record.professionLines = lines
+    if entry.skillLineID then lines[entry.skillLineID] = false end
+    for skillLineID, other in pairs(Recipes.SKILL_LINE_PROFESSIONS) do
+        if other == english then lines[skillLineID] = false end
+    end
+
+    if ns.Cost and ns.Cost.InvalidateIndex then ns.Cost:InvalidateIndex() end
+    if ns.UsedIn and ns.UsedIn.Stale then pcall(ns.UsedIn.Stale, ns.UsedIn) end
+    return true
+end
+
+--- Keep marked professions unlearned in a fresh read that still shows the
+--- levels they had when dropped. A read with other levels, or one that
+--- says unlearned, clears the mark.
+-- @return { [English name] = true } for the professions held back
+function Recipes.HoldDropped(record, fresh)
+    local held = {}
+    local marks = type(record) == "table" and record.droppedProfessions
+    if type(marks) ~= "table" then return held end
+
+    for _, profession in ipairs(fresh or {}) do
+        local english = Recipes.EnglishProfessionName(profession) or profession.name
+        local mark = english and marks[english]
+        if type(mark) == "table" then
+            if profession.learned and (tonumber(profession.skillLevel) or 0) == mark.level
+                and (tonumber(profession.maxSkillLevel) or 0) == mark.max then
+                profession.learned, profession.skillLevel, profession.maxSkillLevel = false, 0, 0
+                held[english] = true
+            elseif profession.learned or Recipes.loginSettled then
+                marks[english] = nil
+            end
+        end
+    end
+    if not next(marks) then record.droppedProfessions = nil end
+    return held
+end
+
+--- A system chat line: "You have unlearned Leatherworking." marks it.
+function Recipes:OnSystemLine(text)
+    -- Copied inside the pcall: a secret value raises when touched.
+    local ok, name = pcall(function()
+        if type(text) ~= "string" then return nil end
+        return (text .. ""):match(Recipes.UnlearnedPattern())
+    end)
+    if ok and name and self:MarkDropped(name) then
+        self:RefreshProfessions()
+    end
+end
+
 --- Re-read professions into the cache, refusing to make things worse.
 --
 -- At PLAYER_LOGIN the profession list is already enumerable but the skill
@@ -1176,6 +1266,7 @@ function Recipes:RefreshProfessions()
     if not record then return false end
 
     local fresh = self:GetProfessions()
+    local held = Recipes.HoldDropped(record, fresh)
 
     local function AnyLearned(list)
         for _, profession in ipairs(list or {}) do
@@ -1204,6 +1295,9 @@ function Recipes:RefreshProfessions()
     -- skill levels arrive, and trusting that would hide every craft this
     -- character has.
     local lines, linesLearned = ReadProfessionLines()
+    for skillLineID in pairs(lines) do
+        if held[Recipes.SKILL_LINE_PROFESSIONS[skillLineID]] then lines[skillLineID] = false end
+    end
     if linesLearned or (droppedAll and next(lines)) then
         -- The sub-craft index is built from the crafts not dropped, so it is
         -- rebuilt when the lines change. Left alone, a dropped profession's
@@ -1241,6 +1335,18 @@ function Recipes:OnEnable()
     -- next profession window. Not every client has this event; RegisterEvent
     -- says so by returning false, and the reads above still cover it.
     ns.RegisterEvent(self, "SKILL_LINES_CHANGED", function() Recipes:RefreshProfessions() end)
+
+    -- The line the game prints on dropping a profession, and the call its
+    -- Unlearn button makes. Forever can still report the old levels after,
+    -- so the profession is marked dropped (see MarkDropped).
+    ns.RegisterEvent(self, "CHAT_MSG_SYSTEM", function(_, _, text) Recipes:OnSystemLine(text) end)
+    if not Recipes.abandonHooked and type(hooksecurefunc) == "function"
+        and type(rawget(_G, "AbandonSkill")) == "function" then
+        Recipes.abandonHooked = pcall(hooksecurefunc, "AbandonSkill", function(skillLineID)
+            local english = type(skillLineID) == "number" and Recipes.SKILL_LINE_PROFESSIONS[skillLineID]
+            if english and Recipes:MarkDropped(english) then Recipes:RefreshProfessions() end
+        end)
+    end
 
     -- Skill levels arrive after login, so the first read is usually zeroes.
     -- Retried a few times rather than once: how long it takes varies, and

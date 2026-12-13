@@ -3179,11 +3179,18 @@ function Posting:VerifyPending(target)
     -- that never went out at all, which is the one case where "could not tell"
     -- is the honest answer. It has to outlast the queue's own wait, or a slow
     -- send gets reported as a failure while the reading is still on its way.
-    C_Timer.After(VERIFY_GIVE_UP, function()
-        if Posting:IsPending(token) and token.verifying then
-            Posting:ResolvePending(nil, nil, token)
+    local function GiveUp()
+        if not (Posting:IsPending(token) and token.verifying) then return end
+        -- A second query asked for (Auctions:ReadOwned, lookedAgain) gets
+        -- its own full wait.
+        local left = token.lookedAgainAt and (token.lookedAgainAt + VERIFY_GIVE_UP - GetTime())
+        if left and left > 0.05 then
+            C_Timer.After(left, GiveUp)
+            return
         end
-    end)
+        Posting:ResolvePending(nil, nil, token)
+    end
+    C_Timer.After(VERIFY_GIVE_UP, GiveUp)
 end
 
 --- How long this listing's read back should wait for a newer listing's,

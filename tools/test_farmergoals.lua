@@ -194,6 +194,49 @@ waits = 0
 FarmerGoals:QueueChanged()
 check("nothing followed, nothing worked out", waits, 0)
 
+-- A goal must not vanish when the queue can't be read in full (a player's
+-- report, 2026-12-10: a goal kept going away). The craft that needs it is
+-- still on the queue, but its recipe isn't loaded yet, or the craft is
+-- queued for a character on another realm or side, so the shopping list
+-- leaves the material out for now.
+print("\nthe queue read in part")
+ns.db.farmerGoalsFromQueue.me = {}
+goals = {}
+have["Copper Ore"] = 0
+local queued = { { recipeID = 1, quantity = 4 } }
+local hidden = {}
+local known = { [1] = { reagents = { { itemID = 2770, quantity = 10 } } } }
+ns.Queue.GetAll = function() return queued end
+ns.Queue.Reachable = function()
+  local list = {}
+  for _, entry in ipairs(queued) do if not hidden[entry] then list[#list + 1] = entry end end
+  return list
+end
+ns.Recipes = { GetAny = function(_, id) return known[id] end }
+
+FarmerGoals:SetGoal(2770, 40)
+known[1] = nil
+shopping = {}
+FarmerGoals:QueueChanged()
+check("a recipe not loaded yet keeps the goal", goals["Copper Ore"] and goals["Copper Ore"].target, 40)
+check("and it is still followed", ns.db.farmerGoalsFromQueue.me[2770] ~= nil, true)
+
+known[1] = { reagents = { { itemID = 2770, quantity = 10 } } }
+hidden[queued[1]] = true
+FarmerGoals:QueueChanged()
+check("a craft queued out of reach keeps the goal", goals["Copper Ore"] and goals["Copper Ore"].target, 40)
+
+hidden = {}
+shopping = { { itemID = 2770, needed = 60 } }
+FarmerGoals:QueueChanged()
+check("once read in full it follows again", goals["Copper Ore"].target, 60)
+
+queued = {}
+shopping = {}
+FarmerGoals:QueueChanged()
+check("off the queue for real, the goal goes", goals["Copper Ore"], nil)
+ns.Queue.GetAll, ns.Queue.Reachable, ns.Recipes = nil, nil, nil
+
 print("")
 if failures > 0 then
   error(string.format("%d Farmer goal check(s) failed", failures))

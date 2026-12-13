@@ -143,6 +143,42 @@ function FarmerGoals:QueueChanged()
     end)
 end
 
+--- What the shopping list can't speak for right now. The list reads only
+--- the crafts on this realm and side whose recipes are loaded, so a
+--- material can drop off it while its craft is still queued: a recipe not
+--- read yet after login, or a craft queued for a character out of reach.
+--- A goal was taken away for that (a player's report, 2026-12-10).
+-- @return true when some queued craft can't be read at all (then nothing
+--   is sure), else false and the set of materials hidden crafts still use
+local function NotSure()
+    local queue, recipes = ns.Queue, ns.Recipes
+    if not (queue and type(queue.GetAll) == "function" and type(queue.Reachable) == "function"
+        and recipes and type(recipes.GetAny) == "function") then
+        return false, {}
+    end
+    local okAll, all = pcall(queue.GetAll, queue)
+    local okReach, reach = pcall(queue.Reachable, queue)
+    if not (okAll and type(all) == "table" and okReach and type(reach) == "table") then
+        return true
+    end
+    local shown = {}
+    for _, entry in ipairs(reach) do shown[entry] = true end
+    local hidden = {}
+    for _, entry in ipairs(all) do
+        local ok, recipe = pcall(recipes.GetAny, recipes, entry.recipeID)
+        if not ok or type(recipe) ~= "table" or type(recipe.reagents) ~= "table"
+            or #recipe.reagents == 0 then
+            return true
+        end
+        if not shown[entry] then
+            for _, reagent in ipairs(recipe.reagents) do
+                if reagent.itemID then hidden[reagent.itemID] = true end
+            end
+        end
+    end
+    return false, hidden
+end
+
 --- Move each followed goal to what the queue needs now, or take it away
 --- when nothing queued needs it. Says what changed in one chat line.
 function FarmerGoals:Follow()
@@ -157,6 +193,10 @@ function FarmerGoals:Follow()
     local okList, list = pcall(ns.Queue.GetShoppingList, ns.Queue)
     if not okList or type(list) ~= "table" then return end
     for _, line in ipairs(list) do needs[line.itemID] = tonumber(line.needed) or 0 end
+    -- Not sure what the queue holds: change nothing now, look again at the
+    -- next queue change.
+    local unsure, hidden = NotSure()
+    if unsure then return end
 
     local moved, gone = {}, {}
     for itemID, kept in pairs(followed) do
@@ -173,7 +213,9 @@ function FarmerGoals:Follow()
             followed[itemID] = nil
         else
             local need = math.floor(needs[itemID] or 0)
-            if need <= 0 then
+            if need <= 0 and hidden[itemID] then
+                -- Still used by a queued craft the list can't see: kept.
+            elseif need <= 0 then
                 if type(Goals.Remove) == "function" then pcall(Goals.Remove, Goals, name) end
                 followed[itemID] = nil
                 gone[#gone + 1] = name

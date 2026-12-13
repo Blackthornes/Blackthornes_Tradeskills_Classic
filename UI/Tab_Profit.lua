@@ -2382,6 +2382,36 @@ local function RefreshProfessionOptions()
     dropdown:SetValue(state.profession)
 end
 
+--- Queue All: every row given goes up to its Keep in Stock, less what is
+--- already held, listed, in the mail or queued, and chat says what came of
+--- it. My Crafts and All Recipes both use it.
+local function QueueRows(rows)
+    local crafts, items, noLimit, learned = ns.Queue:AddUpToLimit(rows)
+
+    if crafts > 0 then
+        ns.Print(L.Format("queued %d %s (%d %s) from %d listed%s",
+            crafts, crafts == 1 and L["craft"] or L["crafts"],
+            items, items == 1 and L["item"] or L["items"], #rows,
+            (learned or 0) > 0 and L[", topping up what sells for you"] or ""))
+    elseif #rows == 0 then
+        ns.Print(L["nothing listed to queue"])
+    elseif noLimit == #rows and not ns.Auctions:LearnsFromSales() then
+        ns.Print(L["nothing queued: none of these has a Keep in stock number, so set one per item in Settings"])
+    elseif noLimit == #rows then
+        ns.Print(L["nothing queued: none of these has sold for you this week, so set Keep in Stock in Settings"])
+    else
+        local waiting = false
+        for _, row in ipairs(rows) do
+            if row.waitingForLow then waiting = true break end
+        end
+        if waiting then
+            ns.Print(L["nothing queued: every listed craft is at its Max on hand or waiting until it runs low"])
+        else
+            ns.Print(L["nothing queued: every listed craft is already at its Max on hand"])
+        end
+    end
+end
+
 local function BuildCrafts(container)
     -- Before any row or heading is laid out: they read these widths.
     if Widgets.FitColumns then Widgets.FitColumns(COLUMNS) end
@@ -2625,31 +2655,7 @@ local function BuildCrafts(container)
     -- what it covers. Each craft goes up to its Max on hand, less what is
     -- already held, listed, in the mail or queued.
     local queueAll = Widgets.CreateButton(container, L["Queue All"], function()
-        local rows = BuildList()
-        local crafts, items, noLimit, learned = ns.Queue:AddUpToLimit(rows)
-
-        if crafts > 0 then
-            ns.Print(L.Format("queued %d %s (%d %s) from %d listed%s",
-                crafts, crafts == 1 and L["craft"] or L["crafts"],
-                items, items == 1 and L["item"] or L["items"], #rows,
-                (learned or 0) > 0 and L[", topping up what sells for you"] or ""))
-        elseif #rows == 0 then
-            ns.Print(L["nothing listed to queue"])
-        elseif noLimit == #rows and not ns.Auctions:LearnsFromSales() then
-            ns.Print(L["nothing queued: none of these has a Keep in stock number, so set one per item in Settings"])
-        elseif noLimit == #rows then
-            ns.Print(L["nothing queued: none of these has sold for you this week, so set Keep in Stock in Settings"])
-        else
-            local waiting = false
-            for _, row in ipairs(rows) do
-                if row.waitingForLow then waiting = true break end
-            end
-            if waiting then
-                ns.Print(L["nothing queued: every listed craft is at its Max on hand or waiting until it runs low"])
-            else
-                ns.Print(L["nothing queued: every listed craft is already at its Max on hand"])
-            end
-        end
+        QueueRows(BuildList())
     end, { width = 90, height = 20,
            tooltip = L["Queues every craft in this list up to Keep in Stock, less what you have or have queued."] })
     GrowToFit(queueAll)
@@ -2756,6 +2762,7 @@ end
 --- Recipes to learn, optionally on one profession.
 ns.ProfitTab = {
     ShowView = ShowView,
+    QueueRows = QueueRows,
     RowMenu = RowMenu,
     StockLine = StockLine,
     ShowRecipesToLearn = function(profession)

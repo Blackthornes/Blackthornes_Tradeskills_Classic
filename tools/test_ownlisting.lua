@@ -94,9 +94,15 @@ ns.Scanner = {
 
 ns.Posting = { GetCachedUnitDeposit = function() return nil end }
 
+-- Your auctions as the game last showed them to this character: nil until
+-- read, then { [itemID] = listings up }.
+local ownReading
+
 ns.Auctions = {
     GetRoom = function() return nil, 0, 0, 0, nil, 0 end,
     GetPostedCount = function() return 0 end,
+    HasOwnReading = function() return ownReading ~= nil end,
+    GetOwnPostedCount = function(_, itemID) return ownReading and ownReading[itemID] or 0 end,
 }
 
 -- What a vendor PAYS, read by Util.GetVendorSellPrice through the client's
@@ -243,6 +249,31 @@ local monkey = "|cff1eff00|Hitem:7357::::::614:::::|h[Writ of the Monkey]|h|r"
 if Prices.SuffixOf(monkey) then
     check("a random suffix is left alone", (ForSale(WRIT, monkey)) ~= 75 * SILVER, true)
 end
+
+--------------------------------------------------------------------------------
+print("")
+print("your listing is gone since the scan (the audit, 2026-12-07)")
+
+-- A scan saw yours at 1g 20s and others at 1g 50s. Since then yours sold,
+-- ran out or was cancelled, and the price stayed on record until the next
+-- scan of that item. It held new listings at 1g 20s with "You have one
+-- listed for less", though none was up.
+Reset()
+settings.undercutCopper = 1
+Scan(BRACERS, 150 * SILVER, 150 * SILVER, 120 * SILVER, time() - 3 * 86400)
+ownReading = {}
+do
+    local price, basis = ForSale(BRACERS)
+    check("none of yours up now: undercuts the others", price, 150 * SILVER - 1)
+    check("and does not say it matches yours", basis ~= "yours", true)
+end
+
+ownReading = { [BRACERS] = 1 }
+check("still up: matches yours", (ForSale(BRACERS)), 120 * SILVER)
+
+-- Your auctions not read yet for this character: the scan's word stands.
+ownReading = nil
+check("not read yet: matches yours as before", (ForSale(BRACERS)), 120 * SILVER)
 
 print("")
 if failures > 0 then
