@@ -23,6 +23,15 @@ tell a friend: no hype, no questions to the reader, no exclamation marks
 outside the thanks line, no dashes as punctuation, no "now you can". The
 tool prints a note for a shipped line that reads like an advert.
 
+## 0.14.0
+
+- The Characters tab shows Fishing.
+- All Recipes has Queue All.
+- Goblin Gold has a see-through button.
+
+Fixes and changes:
+- Various bug fixes.
+
 ## 0.13.1
 
 - Bought and Broken lists what you bought to disenchant and what it gave.
