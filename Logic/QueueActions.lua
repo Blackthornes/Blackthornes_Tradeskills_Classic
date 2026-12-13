@@ -51,6 +51,26 @@ local function OutputOf(entry)
     return recipe and recipe.outputItemID or nil
 end
 
+--- Is the item on one of Butler's own lists that keep it: Always keep,
+--- Always bank, or Always mail to another character? Read only, in a
+--- pcall, and false without Butler.
+function QueueActions:ButlerKeeps(itemID)
+    local butler = rawget(_G, "BlackthornesButler")
+    local verdicts = type(butler) == "table" and butler.Verdicts
+    if type(verdicts) ~= "table" or type(verdicts.Choice) ~= "function" then return false end
+    local ok, choice, mailTo = pcall(verdicts.Choice, verdicts, itemID)
+    if not ok then return false end
+    if choice == "keep" or choice == "bank" then return true end
+    if choice == "mail" then
+        -- Mailed to the one playing, it has arrived (SisterKeeps).
+        local fine, me = false, nil
+        if type(verdicts.IsMe) == "function" then fine, me = pcall(verdicts.IsMe, verdicts, mailTo) end
+        return not (fine and me == true)
+    end
+    return false
+end
+
+
 --- Does this queue row get an action? Only crafts the player queued that
 --- make an item: a sub-craft is used up in another craft, and an enchant
 --- makes nothing to sell.

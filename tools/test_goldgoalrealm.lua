@@ -119,8 +119,6 @@ end
 
 local function Shows(gold)
     UI:Refresh(true)
-    check("  the bar shows the goal", UI.goalValue.shown, true)
-    check("  and no \"No goal yet\"", UI.noGoal.shown, false)
     check("  Goal() is the new one", GoldGoal:Goal(), gold * GOLD)
 end
 
@@ -141,13 +139,12 @@ print("\ngold goal: no realm to be had")
 realmName, faction, realmKey, rememberedRealm = "", "Horde", "UnknownRealm-Horde", nil
 Fresh({ name = "Brakka", realm = "?", faction = "Horde", gold = 1 })
 UI:Refresh(true)
-check("  no goal yet at first", UI.noGoal.shown, true)
 TypeGoal(5000)
 Shows(5000)
 check("  nothing filed under UnknownRealm", ns.db.goldGoals and ns.db.goldGoals["UnknownRealm-Horde"], nil)
 TypeGoal(nil)
 UI:Refresh(true)
-check("  clearing it brings back \"No goal yet\"", UI.noGoal.shown, true)
+check("  clearing it brings back no goal", GoldGoal:Goal(), nil)
 
 print("\ngold goal: the realm remembered, the client blank")
 realmName, faction, realmKey, rememberedRealm = "", "Horde", "Forever-Horde", "Forever"

@@ -231,3 +231,17 @@ brings Forever commits over updates the line above to the newest one it took.
   FILE_VERSION 10, `SharedWindow.STRATA`, `Strata`, the vendor's `below`).
   Not taken: `bd73884` (a launcher needs another library), `564cda0` and
   `d12dbff` (built on Forever's newer window, which Era's has not caught up to).
+- 2026-12-13 idea check catch-up: `c90803f` (price an item by the recipe
+  that makes it, without Forever's cooldown parts), `e328331`, `0399d58`,
+  `8ec6165` (Gold Goal with a blank realm), `c9fdaab`, `fa66472` (kept
+  items off the Disenchanting bag list, with `QueueActions:ButlerKeeps`),
+  `58c2cd0` (cash on delivery mail), `262aa5e`, `b87994a`, `118efa5`
+  (Fishing on the Characters tab), `1a3a643` (Queue All on All Recipes),
+  `e54c727` (Goblin Gold see-through button), `88e5a67` (Take Me There),
+  and the shared minimap button (FILE_VERSION 5) and travel files
+  (FILE_VERSION 9). Not taken: `9c2b3eb`, `9a4d653` (Classic's own
+  disenchant reading; Forever's has the Salvager), `38b5ecd`, `e14d2dd`,
+  `790947b`, `0848321` (built on Forever's newer price readings), `2ec21c0`,
+  `a186ce1` (Forever's list sets), `e5006f3`, `906ee8d` (Forever's newer
+  auction house window), `aa83eb2` (needs the Profit tab's newer stock
+  cell) and `fef4769` (Forever's Enchanting window).

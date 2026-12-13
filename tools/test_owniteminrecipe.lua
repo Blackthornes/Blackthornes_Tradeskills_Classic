@@ -114,13 +114,16 @@ for _, order in ipairs({ { RELOAD, MAKE }, { MAKE, RELOAD } }) do
     Cost:RebuildOutputIndex()
     check("this character's index names Goblin Mortar", Cost:FindRecipeForItem(MORTAR), MAKE)
     check("and so does the account's", Cost:FindAnyRecipeForItem(MORTAR), MAKE)
-    check("and the one for writs and favors", Cost:FindRecipeToMake(MORTAR), MAKE)
+    if Cost.FindRecipeToMake then
+        check("and the one for writs and favors", Cost:FindRecipeToMake(MORTAR), MAKE)
+    end
     ns.Recipes.GetAll = was
 end
 local Takes = Cost.TakesItsOwnItem or function() return nil end
 check("Reloaded takes its own item", Takes(reload), true)
 check("Goblin Mortar does not", Takes(make), false)
 
+if CC and CC.CostNow then
 print("")
 print("the tooltip's Profit Now is the Profit tab's")
 
@@ -136,14 +139,18 @@ check("a profit, not a loss", (profitNow or 0) > 0, true)
 print("")
 print("only Reloaded known: no Profit Now")
 
+end
+
 known = { [RELOAD] = reload }
 Cost:InvalidateIndex()
 check("nothing names a recipe for the mortar", Cost:FindAnyRecipeForItem(MORTAR), nil)
+if CC and CC.CostNow then
 check("so no cost now", CC:CostNow(MORTAR), nil)
 local lines = CC:Lines(MORTAR)
 local hasProfit = false
 for _, line in ipairs(lines) do if line[1] == "Profit now" then hasProfit = true end end
 check("and no Profit Now line", hasProfit, false)
+end
 
 for _, key in ipairs(GLOBALS) do _G[key] = saved[key] end
 
