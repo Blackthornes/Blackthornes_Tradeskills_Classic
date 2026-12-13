@@ -179,7 +179,7 @@ end
 --- Has the game shown this character its auctions at this house yet?
 --- GetOwnPostedCount's 0 only means "none up" once it has.
 function Auctions:HasOwnReading()
-    local record = self:HouseTable(self:CurrentHouse())
+    local record = self:GetTable()
     return type(record.byCharacter) == "table" and record.byCharacter[CharacterKey()] ~= nil
 end
 
