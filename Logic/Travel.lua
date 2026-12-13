@@ -71,7 +71,7 @@ local L = ns.L or setmetatable({ Format = string.format }, { __index = function(
 
 local Travel = ns.NewModule("Travel")
 
-Travel.FILE_VERSION = 8
+Travel.FILE_VERSION = 9
 
 -- Rough speeds and waits, yards a second and seconds.
 Travel.WALK_SPEED = 8
@@ -122,6 +122,14 @@ Travel.SWITCH_SECONDS = 30
 -- Hearthstone: the item and the spell it casts.
 Travel.HEARTHSTONE = 6948
 Travel.HEARTH_SPELL = 8690
+
+-- Where a Hearthstone or teleport lands is the next zone change within
+-- LAND_WAIT seconds of the cast, or of the end of the loading screen it
+-- brought (a screen up to LOAD_LONGEST seconds after the cast). A
+-- Hearthstone into the zone it was cast in brings no zone change, so a later
+-- one is a walk, never where it landed (bug pass, 2026-12-10).
+Travel.LAND_WAIT = 15
+Travel.LOAD_LONGEST = 60
 
 -- A crossing keeps the average of at most this many walks.
 Travel.CROSSING_KEEP = 20
@@ -2115,8 +2123,10 @@ function Travel:OnZoneChanged()
     local inside = Host.InInstance()
     local onTram = Travel.OnTram(here)
     local offTram = not onTram and self.tramAt and Clock() - self.tramAt < Travel.TRAM_RIDE
-    if zone and self.lastZone and zone ~= self.lastZone and not onTaxi and not inside and not self.hearthing
-        and not self.teleporting and not onTram and not offTram then
+    local hearthing = Travel.Landing(self.hearthing) and self.hearthing or nil
+    local port = Travel.Landing(self.teleporting) and self.teleporting or nil
+    if zone and self.lastZone and zone ~= self.lastZone and not onTaxi and not inside and not hearthing
+        and not port and not onTram and not offTram then
         self:NoteCrossing(self.lastZone, zone, here)
     end
     if zone then self.lastZone = zone end
@@ -2128,18 +2138,38 @@ function Travel:OnZoneChanged()
         self.tramAt = nil
     end
 
-    if self.hearthing and here and here.continent and Clock() - self.hearthing.at < 60 then
+    if hearthing and here and here.continent and not inside then
         local saved = Store("travelHearth")
-        saved[self.hearthing.bind] = { here.continent, math.floor(here.north + 0.5), math.floor(here.west + 0.5), zone }
+        saved[hearthing.bind] = { here.continent, math.floor(here.north + 0.5), math.floor(here.west + 0.5), zone }
     end
     self.hearthing = nil
-    local port = self.teleporting
-    if port and here and (here.continent == 0 or here.continent == 1) and Clock() - port.at < 60 then
+    if port and here and (here.continent == 0 or here.continent == 1) then
         Store("travelTeleports")[port.spell] = { here.continent, math.floor(here.north + 0.5),
             math.floor(here.west + 0.5), zone }
     end
     self.teleporting = nil
     self:Due()
+end
+
+--- Whether a Hearthstone or teleport cast (`cast`, { at }) can still be
+--- landing now.
+function Travel.Landing(cast)
+    if type(cast) ~= "table" then return false end
+    local since = Clock() - (tonumber(cast.at) or 0)
+    return since >= 0 and since < Travel.LAND_WAIT
+end
+
+--- A loading screen ended: a Hearthstone or teleport cast before it lands
+--- now, however long the screen took.
+function Travel:LoadingDone()
+    local clock = Clock()
+    for _, key in ipairs({ "hearthing", "teleporting" }) do
+        local cast = self[key]
+        if type(cast) == "table" then
+            local since = clock - (tonumber(cast.at) or 0)
+            if since >= 0 and since < Travel.LOAD_LONGEST then cast.at = clock end
+        end
+    end
 end
 
 --- A spell you cast: the Hearthstone or a teleport, to see where it lands.
@@ -2170,6 +2200,7 @@ function Travel:OnEnable()
     -- Alive again after a corpse run: the trip is worked out fresh.
     ns.RegisterEvent(self, "PLAYER_UNGHOST", function() Travel:Due() end)
     ns.RegisterEvent(self, "PLAYER_ENTERING_WORLD", function()
+        Travel:LoadingDone()
         Later(2, function() Travel:OnZoneChanged() end)
     end)
     -- Docks are looked at on a ticker, to learn rides: each tick near one,
