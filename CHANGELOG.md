@@ -4,6 +4,13 @@ Versions follow [semantic versioning](https://semver.org): the middle number
 moves for new behaviour, the last for fixes alone. The newest version goes at
 the top; a release is refused if its version has no section here.
 
+## 0.14.0
+
+- The Characters tab shows Fishing.
+- All Recipes has Queue All.
+- Goblin Gold has a see-through button.
+- Various bug fixes.
+
 ## 0.13.1
 
 - Bought and Broken lists what you bought to disenchant and what it gave.
