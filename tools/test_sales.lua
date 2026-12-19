@@ -700,6 +700,32 @@ check("and is kept for next time", saved.salesMethodsFolded, "crafted")
 clickRow(listData[1])
 check("a second click opens it", #listData, 2)
 check("and nothing is kept folded", saved.salesMethodsFolded, "")
+
+print("")
+print("Farmed opens into its gathering professions (from Forever, 2026-12-15)")
+local item = function(id, profit) return { itemID = id, n = 1, income = profit, cost = 0, unknown = 1, profit = profit } end
+local mining = { key = "Mining", profession = "Mining", n = 1, income = 900, cost = 0, unknown = 1, lost = 0,
+    profit = 900, list = { item(201, 900) } }
+local rest = { key = "other", n = 1, income = 100, cost = 0, unknown = 1, lost = 0,
+    profit = 100, list = { item(202, 100) } }
+local farmed = { n = 2, income = 1000, cost = 0, unknown = 2, profit = 1000,
+    list = { item(201, 900), item(202, 100) }, professions = { mining, rest } }
+ns.MethodProfit.METHODS = { { key = "farmed", text = "Farmed" } }
+ns.MethodProfit.Summary = function() return { methods = { farmed = farmed },
+    total = { n = 2, income = 1000, cost = 0, unknown = 2, profit = 1000 } } end
+ns.Auctions = { ProfessionLabel = function(_, name) return name end }
+saved.salesMethodsFolded = ""
+selectView("sales")
+selectView("methods")
+check("heading, two professions and their items", #listData, 5)
+check("Mining first", listData[2].professionRow and listData[2].sub.key, "Mining")
+check("named by the profession", Row(listData[2]).name.text, "Mining")
+check("its item under it", listData[3].methodItem and listData[3].itemID, 201)
+check("the rest last", Row(listData[4]).name.text, "Other Farmed")
+clickRow(listData[2])
+check("a profession folds on its own", #listData, 4)
+clickRow(listData[2])
+ns.Auctions = nil
 ns.MethodProfit = nil
 selectView("sales")
 

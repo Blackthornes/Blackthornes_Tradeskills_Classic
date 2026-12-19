@@ -4,6 +4,13 @@ Versions follow [semantic versioning](https://semver.org): the middle number
 moves for new behaviour, the last for fixes alone. The newest version goes at
 the top; a release is refused if its version has no section here.
 
+## 0.15.0
+
+- Disenchant results can show on the tooltip on every character.
+- Farmed sales are split into Skinning, Mining and Herbalism.
+- Click an item's icon in the auction drawer to see its price history.
+- Various bug fixes.
+
 ## 0.14.0
 
 - The Characters tab shows Fishing.

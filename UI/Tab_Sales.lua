@@ -572,10 +572,12 @@ local function UpdateMethodRow(row, data)
     row.when:SetTextColor(Theme.Unpack("dim"))
 end
 
---- What a profession under Crafted is called: the client's own name for
---- it, or Other Crafts for the crafts no profession is known for.
-local function ProfessionText(sub)
-    if not sub.profession then return L["Other Crafts"] end
+--- What a profession under Crafted or Farmed is called: the client's own
+--- name for it, or Other Crafts (Other Farmed) for the rest.
+local function ProfessionText(sub, methodKey)
+    if not sub.profession then
+        return methodKey == "farmed" and L["Other Farmed"] or L["Other Crafts"]
+    end
     local auctions = ns.Auctions
     if auctions and auctions.ProfessionLabel then
         local ok, label = pcall(auctions.ProfessionLabel, auctions, sub.profession)
@@ -591,7 +593,7 @@ local function UpdateProfessionRow(row, data)
     pcall(row.fold.SetTexture, row.fold, data.folded
         and [[Interface\Buttons\UI-PlusButton-Up]] or [[Interface\Buttons\UI-MinusButton-Up]])
 
-    row.name:SetText(ProfessionText(data.sub))
+    row.name:SetText(ProfessionText(data.sub, data.methodKey))
     row.name:SetTextColor(Theme.Unpack("text"))
 
     row.amount:SetText(SignedMoney(data.sub.profit))
@@ -1181,11 +1183,12 @@ local function RefreshMethods()
             if folded[method.key] then
                 -- folded: nothing under it
             elseif group.professions and #group.professions > 0 then
-                -- Crafted opens into its professions, each with its items.
+                -- Crafted and Farmed open into their professions, each
+                -- with its items.
                 for _, sub in ipairs(group.professions) do
                     local key = method.key .. ":" .. tostring(sub.key)
                     data[#data + 1] = { professionRow = true, foldKey = key, sub = sub,
-                        folded = folded[key], indent = 1 }
+                        methodKey = method.key, folded = folded[key], indent = 1 }
                     if not folded[key] then AddItems(sub.list, method.key, group.uncounted, 2) end
                 end
             else

@@ -102,6 +102,24 @@ check("picked Off", #Lines(1), 0)
 settings.tooltipDisenchantResults = nil
 
 --------------------------------------------------------------------------------
+print("\non every character")
+--------------------------------------------------------------------------------
+
+knows = false
+settings.tooltipDisenchantAllCharacters = true
+check("ticked: shown without Disenchant", #Lines(1), 3)
+check("ticked: still none for an item that can't be broken", #Lines(2), 0)
+settings.tooltipDisenchantResults = false
+check("ticked but picked Off: none", #Lines(1), 0)
+settings.tooltipDisenchantResults = nil
+settings.tooltipDisenchantAllCharacters = nil
+check("unticked again: none without Disenchant", #Lines(1), 0)
+ns.Disenchanter.Knows = function() error("secret") end
+check("a Knows that raises: none", #Lines(1), 0)
+ns.Disenchanter.Knows = function() return knows end
+knows = true
+
+--------------------------------------------------------------------------------
 print("\non Shift")
 --------------------------------------------------------------------------------
 

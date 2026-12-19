@@ -652,6 +652,19 @@ crafts the player told Butler to stop suggesting; they are passed over, so
 the next best answers. Tested in `tools/test_butlercraft.lua`. Keep both stable; Butler's
 `Logic/Sisters.lua` reads them.
 
+Forget Character tells Butler (2026-12-19, from Forever's `11a2fef`):
+once the Characters tab's Forget Character has forgotten a character
+here, `Recipes:TellButlerForgot(key)` calls, inside a pcall,
+
+```lua
+_G.BlackthornesButler.Jobs:ForgetCharacter(guid)   -- true when Butler forgot it
+```
+
+so Butler lets go of what it keeps under that GUID. Without Butler, or
+with one that lacks the call, nothing happens. Tested in
+`tools/test_forgetbutler.lua`. If Butler renames it, change
+`Recipes:TellButlerForgot` too.
+
 ## Random suffix prices
 
 A player asked (2026-10-15, the owner said build it): gear "of the Monkey"
@@ -1233,7 +1246,10 @@ its chance, most likely first (`ItemTooltip:AddDisenchantResults`, from
 there are enough). "Disenchant Results on Tooltips:" on the Look page, Off,
 Shift or Always, Shift unless picked (`tooltipDisenchantResults`, on;
 `tooltipDisenchantShift`, true; Shift key "disenchant"; never rename
-them). Tested in `tools/test_disenchantresults.lua`. Not yet seen in game.
+them). "On Every Character:" under it (from Forever, 2026-12-14;
+`tooltipDisenchantAllCharacters`, off unless ticked, never rename it)
+shows the lines on characters without Enchanting too. Tested in
+`tools/test_disenchantresults.lua`. Not yet seen in game.
 
 ## Enchant costs on tooltips
 
@@ -1491,6 +1507,13 @@ _G.BlackthornesFarmer.Looted:Has(itemID)   -- true or false; its own records onl
 
 Without Farmer it stays Other sales. If Farmer changes the call, change
 `MethodProfit:Farmed` too.
+
+Farmed opens into Skinning, Mining and Herbalism, the way Crafted opens
+into its professions (from Forever, 2026-12-15), told by the item's own
+kind (`MethodProfit:GatherProfession`: Trade Goods class 7, subclass 6
+Leather, 7 Metal & Stone, 9 Herb). Loot and fish stay together last as
+Other Farmed; with nothing gathered Farmed stays one list. No new Farmer
+call. Tested in `tools/test_methodprofit.lua` and `tools/test_sales.lua`.
 
 ## What the other addons want kept (the Sell list)
 
@@ -1857,6 +1880,32 @@ List all at the foot (`PostPanel:ListNext`, one listing a click, most
 valuable first of what Sell shows). Beside it on Sell, a Duration box (2, 8 or 24
 hours, opening upward) sets the same `postDuration` as the Post tab's. Tested in `tools/test_postdrawer.lua`.
 Not yet seen in game.
+
+## Click the icon for Price History
+
+From Forever (the owner said build it from a mockup, 2026-12-17; brought
+over 2026-12-19): on the drawer's Sell and Buy rows and the Lists view's
+item rows, a plain click on the item's icon opens the Prices tab on it
+(`PricesUI:ShowItem`). `Widgets.PriceHistorySpot(row, opts)` makes the
+spot (the row's height from its left edge to where the name starts, 25 on
+Sell and Buy, 40 on Lists) with a 2 px `accentHi` edge round the icon under
+the mouse, and the row's hover ends with "Click to see its price history"
+(`Widgets.AddPriceHistoryHint`, from the scroll list's OnEnter and its
+tooltip redraw). Each list's updateRow ends with `spot:Follow()`. Shift,
+Ctrl, right clicks and a folded window pass to the row's own OnClick. On
+Sell the click also picks the row; on Buy the search hint leaves while the
+mouse is on the icon. No setting, nothing saved. Tested in
+`tools/test_iconpricehistory.lua`. Not yet seen in game.
+
+## Key Bindings section
+
+From Forever's `7802a05` (2026-12-19): the game's Key Bindings page titles
+a section by its binding category and draws a `header` line as a blank
+row, so every key sat under AddOns with no name over it. Each key in
+`Bindings.xml` now sits in `BINDING_CATEGORY_BLACKTHORNESTS`, set in
+`UI/Main.lua` to the addon's name beside `BINDING_HEADER_BLACKTHORNESTS`
+(kept). A new key takes the same category. Tested in
+`tools/test_keysections.lua`. Not yet seen in game.
 
 ## The searched item's price
 

@@ -185,6 +185,44 @@ check("a known one first", profList[1] and profList[1].profession, "Tailoring")
 check("no profession goes last", profList[2] and profList[2].key, MP.OTHER_CRAFTS)
 ns.CraftedCost.ProfessionOf = nil
 
+print("\nfarmed, by gathering profession")
+-- Skinning, Mining and Herbalism get rows of their own under Farmed, told
+-- by the item's own kind (Trade Goods: Leather, Metal & Stone, Herb).
+local HIDE, ORE2, HERB, CHARM = 701, 702, 703, 704
+local kinds = { [HIDE] = 6, [ORE2] = 7, [HERB] = 9, [CHARM] = 11 }
+C_Item = { GetItemInfoInstant = function(id)
+  if id == 999 then error("boom") end
+  return id, "", "", "", 0, kinds[id] and 7 or 4, kinds[id] or 0
+end }
+BlackthornesFarmer = { Looted = { Has = function() return true end } }
+ledger.entries = {
+  { kind = "sold", itemID = HIDE, net = 400, deposit = 0, t = now - 100, quantity = 1 },
+  { kind = "sold", itemID = ORE2, net = 900, deposit = 0, t = now - 100, quantity = 1 },
+  { kind = "sold", itemID = HERB, net = 300, deposit = 0, t = now - 100, quantity = 1 },
+  { kind = "sold", itemID = CHARM, net = 100, deposit = 0, t = now - 100, quantity = 1 },
+  { kind = "sold", itemID = 999, net = 50, deposit = 0, t = now - 100, quantity = 1 },
+  { kind = "expired", itemID = HERB, t = now - 90, deposit = 30 },
+}
+s = MP:Summary(now - 3600, now + 1)
+local farmedProfs = s.methods.farmed.professions or {}
+check("farmed: four rows", #farmedProfs, 4)
+check("best first: Mining", farmedProfs[1] and farmedProfs[1].profession, "Mining")
+check("then Skinning", farmedProfs[2] and farmedProfs[2].profession, "Skinning")
+check("then Herbalism", farmedProfs[3] and farmedProfs[3].profession, "Herbalism")
+check("the rest goes last", farmedProfs[4] and farmedProfs[4].key, MP.OTHER_FARMED)
+check("the rest holds loot and what raised", farmedProfs[4] and #farmedProfs[4].list, 2)
+check("Farmed's own total is unchanged", s.methods.farmed.income, 1750)
+check("crafted rows untouched", s.methods.crafted.professions and #s.methods.crafted.professions, 0)
+
+ledger.entries = {
+  { kind = "sold", itemID = CHARM, net = 100, deposit = 0, t = now - 100, quantity = 1 },
+}
+s = MP:Summary(now - 3600, now + 1)
+check("only loot: no rows, a plain list", s.methods.farmed.professions, nil)
+check("its item still listed", #s.methods.farmed.list, 1)
+C_Item = nil
+BlackthornesFarmer = nil
+
 print("\nnames for items with no ID")
 ledger.entries = {
   { kind = "sold", name = "Mystery", net = 100, deposit = 0, t = now - 100, quantity = 1 },

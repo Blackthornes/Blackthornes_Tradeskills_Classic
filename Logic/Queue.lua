@@ -359,6 +359,17 @@ function Queue:InMailFor(characterKey, itemID)
     return inMail
 end
 
+--- A craft with a cooldown (transmutes, Mooncloth) can't be made as often
+--- as a queue wants, so it is no sub-craft unless set to Make on the Level
+--- Up tab: the cost engine's rule (Cost:RebuildOutputIndex). From Forever
+--- (2026-12-14): a player was asked for 16 Truesilver transmutes.
+local function CooldownLeftOut(recipeID, recipe)
+    local cost = ns.Cost
+    if not (cost and cost.IsCooldownCraft) then return false end
+    if cost.IsAlwaysSubCraft and cost:IsAlwaysSubCraft(recipeID) then return false end
+    return cost:IsCooldownCraft(recipeID, recipe) == true
+end
+
 --- Every recipe every character knows, by the item it makes.
 local function MakersByOutput()
     local byOutput = {}
@@ -371,7 +382,7 @@ local function MakersByOutput()
                 and ns.Recipes:IsDropped(recipe, characterKey)
             -- Nor a craft marked never to make as a sub-craft (Cost.lua).
             local never = ns.Cost.IsNeverSubCraft and ns.Cost:IsNeverSubCraft(recipeID)
-            if itemID and not dropped and not never then
+            if itemID and not dropped and not never and not CooldownLeftOut(recipeID, recipe) then
                 local list = byOutput[itemID] or {}
                 list[#list + 1] = { characterKey = characterKey, recipeID = recipeID, recipe = recipe }
                 byOutput[itemID] = list
@@ -2843,7 +2854,8 @@ local function AltRecipesByOutput()
                 local dropped = ns.Recipes.IsDropped and ns.Recipes:IsDropped(recipe, characterKey)
                 -- Nor one marked never to make as a sub-craft.
                 local never = ns.Cost.IsNeverSubCraft and ns.Cost:IsNeverSubCraft(recipeID)
-                if itemID and not dropped and not never then
+                -- Nor a craft with a cooldown, unless set to Make.
+                if itemID and not dropped and not never and not CooldownLeftOut(recipeID, recipe) then
                     local list = byOutput[itemID] or {}
                     list[#list + 1] = { characterKey = characterKey, recipeID = recipeID, recipe = recipe }
                     byOutput[itemID] = list

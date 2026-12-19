@@ -1066,6 +1066,7 @@ end
 -- Deals and Profit tabs put over their Disenchant buttons, so it
 -- works while one of those tabs shows a picked item, as the button does.
 _G.BINDING_HEADER_BLACKTHORNESTS = "Blackthornes Tradeskills"
+_G.BINDING_CATEGORY_BLACKTHORNESTS = _G.BINDING_HEADER_BLACKTHORNESTS
 _G.BINDING_NAME_BLACKTHORNESTS_TOGGLE = L["Open or close the window"]
 _G["BINDING_NAME_CLICK BlackthornesTSDisenchant:LeftButton"] = L["Disenchant the picked item"]
 

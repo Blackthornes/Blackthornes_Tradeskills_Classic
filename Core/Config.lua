@@ -323,6 +323,9 @@ local DEFAULTS = {
         -- UI/EnchantTooltip.lua. Never rename it.
         tooltipEnchantCosts = true,
         tooltipDisenchantResults = true,
+        -- Disenchant Results on characters without Enchanting too (from
+        -- Forever, 2026-12-14). Off by default. Never rename it.
+        tooltipDisenchantAllCharacters = false,
 
         -- On a Waylaid Crate's tooltip (2026-10-20): what fills it, what that
         -- costs, what it pays back and a favor's price. See

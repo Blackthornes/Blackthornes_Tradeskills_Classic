@@ -148,56 +148,67 @@ local function GearReason(itemID, link, bag, slot)
     return nil
 end
 
---- Where the game keeps a set's piece: { bags, bag, slot }, or nil when
---- the client won't say. Read through whichever helper this client has.
-local function SetSpot(location)
-    location = tonumber(location)
-    if not location or location < 2 then return nil end
-    local data = rawget(_G, "EquipmentManager_GetLocationData")
-    if type(data) == "function" then
-        local ok, found = pcall(data, location)
-        if ok and type(found) == "table" then
-            return { bags = found.isBags == true, bag = found.bag, slot = found.slot }
-        end
-    end
-    local unpack = rawget(_G, "EquipmentManager_UnpackLocation")
-    if type(unpack) ~= "function" then return nil end
-    local ok, r = pcall(function() return { unpack(location) } end)
-    if not ok or type(r) ~= "table" or r[3] == nil then return nil end
-    -- Newer clients put a void storage flag before the slot.
-    if #r >= 6 then return { bags = r[3] == true, bag = r[6], slot = r[5] } end
-    return { bags = r[3] == true, bag = r[5], slot = r[4] }
-end
-
---- Is a copy of this item that an equipment set uses in the bags? Butler
---- answers by item, so a new crafted copy read as the set's while the set's
---- own copy was worn (a player's Toughened Leather Gloves, 2026-11-27).
---- False only when the client shows every set copy is somewhere else (worn
---- or in the bank); true when one is in the bags or the client won't say.
-function SisterKeeps.SetCopyInBags(itemID)
+--- How many copies of this item in the bags belong to an equipment set.
+--- Butler answers by item, so a new crafted copy read as the set's while the
+--- set's own copy was worn (a player's Toughened Leather Gloves,
+--- 2026-11-27). Each set that uses the item keeps its own copies (the
+--- owner's rule, 2026-12-15): the sets' total, less the copies worn, stay in
+--- the bags; only copies beyond that can go. math.huge when it can't tell,
+--- so set gear is never put up by mistake.
+---
+--- Never ask the game where a set's pieces are: on a Mac that call closed
+--- the whole game ("ERROR #134: stack overwrite detected", 2026-12-14), and
+--- a pcall can't catch it. tools/test_sisterkeeps.lua guards it.
+function SisterKeeps.SetCopiesInBags(itemID)
+    itemID = tonumber(itemID)
     local sets = rawget(_G, "C_EquipmentSet")
-    if type(sets) ~= "table" or type(sets.GetEquipmentSetIDs) ~= "function"
-        or type(sets.GetItemIDs) ~= "function" or type(sets.GetItemLocations) ~= "function" then
-        return true
+    if not itemID or type(sets) ~= "table" or type(sets.GetEquipmentSetIDs) ~= "function"
+        or type(sets.GetItemIDs) ~= "function" then
+        return math.huge
     end
     local ok, setIDs = pcall(sets.GetEquipmentSetIDs)
-    if not ok or type(setIDs) ~= "table" then return true end
-    local found = false
+    if not ok or type(setIDs) ~= "table" then return math.huge end
+    local needed = 0
     for _, setID in ipairs(setIDs) do
         local fine, ids = pcall(sets.GetItemIDs, setID)
-        local good, locations = pcall(sets.GetItemLocations, setID)
-        if not fine or type(ids) ~= "table" then return true end
-        for slot, id in pairs(ids) do
-            if tonumber(id) == itemID then
-                found = true
-                local spot = good and type(locations) == "table" and SetSpot(locations[slot])
-                if not spot or spot.bags then return true end
-            end
+        if not fine or type(ids) ~= "table" then return math.huge end
+        for _, id in pairs(ids) do
+            if tonumber(id) == itemID then needed = needed + 1 end
         end
     end
     -- Not in any set the client lists: Butler knows something we don't.
-    if not found then return true end
-    return false
+    if needed == 0 then return math.huge end
+    local wornAt = rawget(_G, "GetInventoryItemID")
+    if type(wornAt) ~= "function" then return math.huge end
+    local worn = 0
+    for slot = 1, 19 do
+        local fine, id = pcall(wornAt, "player", slot)
+        if fine and tonumber(id) == itemID then worn = worn + 1 end
+    end
+    return math.max(0, needed - worn)
+end
+
+--- Is a copy of this item that an equipment set uses in the bags?
+function SisterKeeps.SetCopyInBags(itemID)
+    return SisterKeeps.SetCopiesInBags(itemID) > 0
+end
+
+--- How many of `count` bag copies to hold for Butler's equipment sets, and
+--- why; or nil.
+local function SetHold(itemID, count)
+    local set = Ask("BlackthornesButler", "Verdicts", "InSet", itemID)
+    if type(set) ~= "string" or set == "" then return nil end
+    local keep = SisterKeeps.SetCopiesInBags(itemID)
+    if keep <= 0 then return nil end
+    -- Copies beyond the sets' own can go, from all the bags hold.
+    local inBags = count
+    if ns.Inventory and ns.Inventory.GetBagCount then
+        local ok, n = pcall(ns.Inventory.GetBagCount, ns.Inventory, itemID)
+        if ok and tonumber(n) and n > inBags then inBags = n end
+    end
+    local spare = math.min(count, math.max(0, inBags - keep))
+    if spare >= count then return nil end
+    return count - spare, L.Format("In your %s equipment set", set)
 end
 
 --- What Butler's own lists say: why to keep it, or nil.
@@ -209,11 +220,6 @@ local function ButlerReason(itemID)
     -- so it sells here like anything else (the owner, 2026-10-18).
     if choice == "mail" and Ask("BlackthornesButler", "Verdicts", "IsMe", mailTo) ~= true then
         return L["On your Always mail list"]
-    end
-
-    local set = Ask("BlackthornesButler", "Verdicts", "InSet", itemID)
-    if type(set) == "string" and set ~= "" and SisterKeeps.SetCopyInBags(itemID) then
-        return L.Format("In your %s equipment set", set)
     end
 
     local quest = Ask("BlackthornesButler", "Quests", "Reason", itemID)
@@ -275,7 +281,10 @@ end
 local function ButlerHold(itemID, count)
     local whole = ButlerReason(itemID)
     if whole then return count, whole end
-    return KeepHereHold(itemID, count)
+    local set, setWhy = SetHold(itemID, count)
+    local here, hereWhy = KeepHereHold(itemID, count)
+    if set and (not here or set >= here) then return set, setWhy end
+    return here, hereWhy
 end
 
 --- How many to hold back for a Farmer goal, and why; or nil.

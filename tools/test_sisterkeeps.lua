@@ -578,51 +578,54 @@ check("an Always sell mark wins", LineFor(Posting:GetPostable({ includeAll = tru
 ns.Butler = nil
 
 print("\na new copy sells while the set's own copy is worn (2026-11-27)")
--- Packed spots as the game keeps them: worn in hands (10), or bag 0 slot 6.
-local WORN, INBAG = 0x00100000 + 10, 0x00300000 + 6
-local setSpots = { [10] = WORN }
+-- Never asks where set pieces are: on a Mac GetItemLocations closed the
+-- whole game (ERROR #134, 2026-12-14) and a pcall can't catch that.
+-- The worn count tells a spare copy from the set's own instead.
+local asked = 0
+local worn = { [10] = SET }
+local savedWorn = rawget(_G, "GetInventoryItemID")
+GetInventoryItemID = function(unit, slot) return unit == "player" and worn[slot] or nil end
 C_EquipmentSet = {
     GetEquipmentSetIDs = function() return { 1 } end,
     GetItemIDs = function() return { [10] = SET } end,
-    GetItemLocations = function() return setSpots end,
+    GetItemLocations = function() asked = asked + 1 end,
 }
-EquipmentManager_UnpackLocation = function(location)
-    if location == WORN then return true, false, false, false, 10, nil end
-    if location == INBAG then return true, false, true, false, 6, 0 end
-end
 Reset()
 do
     local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
     check("the bag copy is not held", LineFor(lines, SET) and LineFor(lines, SET).held, nil)
 end
-Reset()
-setSpots = { [10] = INBAG }
-do
-    local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
-    check("the set's own copy in the bags is still held", LineFor(lines, SET).held, "In your Tank equipment set")
-end
-Reset()
-setSpots = { [10] = -1 }
-do
-    local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
-    check("a set copy the game can't find is still held", LineFor(lines, SET).held, "In your Tank equipment set")
-end
-Reset()
-setSpots = { [10] = WORN }
-EquipmentManager_UnpackLocation = nil
-do
-    local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
-    check("a client that won't say still holds it", LineFor(lines, SET).held, "In your Tank equipment set")
-end
-EquipmentManager_GetLocationData = function(location)
-    if location == WORN then return { isPlayer = true, isBags = false, slot = 10 } end
-end
+worn = {}
 Reset()
 do
     local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
-    check("the newer helper reads it worn too", LineFor(lines, SET).held, nil)
+    check("with none worn, the bag copy is held", LineFor(lines, SET).held, "In your Tank equipment set")
 end
-C_EquipmentSet, EquipmentManager_GetLocationData = nil, nil
+
+print("\ntwo sets share an item: each keeps its own copy (bug hunt 2026-12-15)")
+C_EquipmentSet.GetEquipmentSetIDs = function() return { 1, 2 } end
+worn = { [10] = SET }
+Reset()
+do
+    local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
+    check("one worn, the other set's copy in the bags is held", LineFor(lines, SET).held,
+        "In your Tank equipment set")
+end
+Reset()
+bags[0][#bags[0] + 1] = { itemID = SET, stackCount = 1 }
+do
+    local lines = Posting:GetPostable({ includeAll = true, showHeld = true })
+    check("a third copy, beyond both sets, can go", LineFor(lines, SET).count, 1)
+end
+C_EquipmentSet.GetEquipmentSetIDs = function() return { 1 } end
+check("it never asks where set pieces are", asked, 0)
+do
+    local handle = io.open("Logic/SisterKeeps.lua", "r")
+    local text = handle and handle:read("*a") or ""
+    if handle then handle:close() end
+    check("SisterKeeps never names that call", text:find("GetItemLocations", 1, true), nil)
+end
+C_EquipmentSet, GetInventoryItemID = nil, savedWorn
 
 BlackthornesFarmer, BlackthornesEquipment, BlackthornesPets, BlackthornesButler = nil, nil, nil, nil
 sisterKeepsOn = nil

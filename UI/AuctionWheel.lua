@@ -39,7 +39,11 @@ end
 function AuctionWheel:Wanted()
     if not self:IsOn() then return false end
     local panel = ns.PostPanel
-    return panel ~= nil and panel.IsShown ~= nil and panel:IsShown() == true
+    if not (panel ~= nil and panel.IsShown ~= nil and panel:IsShown() == true) then return false end
+    -- Folded, no row shows what a turn would list: the wheel is the
+    -- player's, to zoom the camera (from Forever, 2026-12-14).
+    if panel.IsCollapsed and panel:IsCollapsed() == true then return false end
+    return true
 end
 
 -- A notch too soon after the last one does nothing.

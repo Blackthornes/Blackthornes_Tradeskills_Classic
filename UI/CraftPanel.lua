@@ -447,7 +447,8 @@ local function RowFor(recipeID, recipe, opts, search, tally)
     if search == "" or name:lower():find(search, 1, true) then
         local method = opts.method
         if method == nil and opts.methodRead == nil then method = PaneMethod() end
-        local analysis = ns.Profit:Analyse(recipeID, nil, method)
+        local analysis = ns.Profit.AnalyseCounted and ns.Profit:AnalyseCounted(recipeID, nil, method)
+            or ns.Profit:Analyse(recipeID, nil, method)
         local _, queued = ns.Queue:Find(recipeID, true)
 
         local atLimit = (analysis and analysis.atPostLimit) == true

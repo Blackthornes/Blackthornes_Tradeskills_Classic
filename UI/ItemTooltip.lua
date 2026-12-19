@@ -919,10 +919,18 @@ end
 --- built-in table, or your own results once there are enough.
 --- "Disenchant Results on Tooltips:" on the Look page
 --- (`tooltipDisenchantResults`, on unless picked Off, never rename it).
+--- "On Every Character:" under it (`tooltipDisenchantAllCharacters`, off
+--- unless ticked, from Forever 2026-12-14) shows them on characters
+--- without Enchanting too.
 function ItemTooltip:AddDisenchantResults(lines, itemID)
     if ns.Config and ns.Config:Get("tooltipDisenchantResults") == false then return end
-    if not (ns.Disenchant and ns.Disenchanter and ns.Disenchanter.Knows) then return end
-    if ns.Disenchanter:Knows() ~= true then return end
+    if not ns.Disenchant then return end
+    local everyone = ns.Config and ns.Config:Get("tooltipDisenchantAllCharacters") == true
+    if not everyone then
+        if not (ns.Disenchanter and ns.Disenchanter.Knows) then return end
+        local okKnows, knows = pcall(ns.Disenchanter.Knows, ns.Disenchanter)
+        if not okKnows or knows ~= true then return end
+    end
 
     local ok, outcomes = pcall(ns.Disenchant.GetOutcomes, ns.Disenchant, itemID)
     if not ok or type(outcomes) ~= "table" or #outcomes == 0 then return end

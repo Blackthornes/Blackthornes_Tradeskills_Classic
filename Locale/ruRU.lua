@@ -2760,6 +2760,8 @@ L["On a recipe, shows its cost, what it sells for, and how many crafts pay it ba
 L["Enchant Costs on Tooltips:"] = "Стоимость чар в подсказках:"
 L["On an enchant, shows what each material costs and who knows it."] = "На чарах показывает, сколько стоит каждый материал и кто их знает."
 L["Disenchant Results on Tooltips:"] = "Результаты распыления в подсказках:"
+L["On Every Character:"] = "На всех персонажах:"
+L["Shows disenchant results on characters without Enchanting too."] = "Показывает итоги распыления и на персонажах без Наложения чар."
 L["On gear you can disenchant, shows what it can break into and the chance of each."] = "На предметах, которые ты можешь распылить, показывает, что может выпасть и с каким шансом."
 L["Recipes to Learn:"] = "Рецепты для изучения:"
 L["Upgrade Arrows:"] = "Стрелки улучшений:"
@@ -3633,6 +3635,7 @@ L["Set a new goal to keep going."] = "Поставь новую цель, что
 L["Your goal now: %s"] = "Твоя цель сейчас: %s"
 L["Character:"] = "Персонаж:"
 L["Other Crafts"] = "Другие ремёсла"
+L["Other Farmed"] = "Другая добыча"
 L["Sold by your characters on this realm."] = "Продано твоими персонажами на этом мире."
 
 L["Craft Messages:"] = "Сообщения о создании:"

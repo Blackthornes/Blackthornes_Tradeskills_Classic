@@ -620,6 +620,21 @@ function Recipes:ForgetCharacter(characterKey)
     return true
 end
 
+--- Butler keeps a few things by character too (its list of names, a bank
+--- copy, class training, gold on its way): Forget Character tells it, by
+--- key, so they go with ours (2026-12-15, from Forever). Butler's
+--- `_G.BlackthornesButler.Jobs:ForgetCharacter(guid)`, read through its
+--- global inside a pcall; without Butler, nothing.
+-- @return true when Butler forgot it
+function Recipes:TellButlerForgot(characterKey)
+    if type(characterKey) ~= "string" then return false end
+    local butler = rawget(_G, "BlackthornesButler")
+    local jobs = type(butler) == "table" and rawget(butler, "Jobs")
+    if type(jobs) ~= "table" or type(jobs.ForgetCharacter) ~= "function" then return false end
+    local ok, done = pcall(jobs.ForgetCharacter, jobs, characterKey)
+    return ok and done == true
+end
+
 --- Forget what a character carried: its saved bags, bank, mail and gold
 -- (a player asked, 2026-11-10: jobs sent them to mail items alts had long
 -- since used). Recipes, professions, the queue and settings stay, and the

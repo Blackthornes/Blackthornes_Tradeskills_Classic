@@ -63,6 +63,23 @@ function MethodProfit:Farmed(itemID, cache)
     return answer
 end
 
+--- Which gathering profession brings this item in, told by the item's own
+--- kind: Trade Goods (class 7) Leather is Skinning, Metal & Stone is Mining
+--- and Herb is Herbalism. Nil for anything else (loot, fish) and when the
+--- client won't say. Splits Farmed the way Crafted is split (from
+--- Forever, 2026-12-15).
+MethodProfit.GATHER_SUBCLASS = { [6] = "Skinning", [7] = "Mining", [9] = "Herbalism" }
+
+function MethodProfit:GatherProfession(itemID)
+    if not itemID then return nil end
+    local items = rawget(_G, "C_Item")
+    local instant = type(items) == "table" and items.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+    if type(instant) ~= "function" then return nil end
+    local ok, _, _, _, _, _, classID, subclassID = pcall(instant, itemID)
+    if not ok or classID ~= 7 then return nil end
+    return self.GATHER_SUBCLASS[subclassID]
+end
+
 local DAY = 86400
 
 -- Events kept per realm and for how long.
@@ -365,14 +382,16 @@ local function SoldBy(entry, who)
     return false
 end
 
---- Crafted, split by the profession that makes each item. Worked out from
---- the items' own `profession` (nil goes under OTHER_CRAFTS).
+--- Crafted, split by the profession that makes each item, and Farmed by
+--- the one that gathers it. Worked out from the items' own `profession`
+--- (nil goes under OTHER_CRAFTS or OTHER_FARMED, last).
 MethodProfit.OTHER_CRAFTS = "other"
+MethodProfit.OTHER_FARMED = "other"
 
-local function SplitByProfession(group)
+local function SplitByProfession(group, otherKey)
     local byKey, list = {}, {}
     for _, item in ipairs(group.list) do
-        local key = item.profession or MethodProfit.OTHER_CRAFTS
+        local key = item.profession or otherKey
         local sub = byKey[key]
         if not sub then
             sub = NewGroup()
@@ -390,7 +409,7 @@ local function SplitByProfession(group)
     end
     for _, sub in ipairs(list) do sub.profit = sub.income - sub.cost end
     table.sort(list, function(a, b)
-        local aOther, bOther = a.key == MethodProfit.OTHER_CRAFTS, b.key == MethodProfit.OTHER_CRAFTS
+        local aOther, bOther = a.key == otherKey, b.key == otherKey
         if aOther ~= bOther then return bOther end
         if a.profit ~= b.profit then return a.profit > b.profit end
         return tostring(a.key) < tostring(b.key)
@@ -406,7 +425,9 @@ end
 --   { n, income, cost, unknown, profit, list = { item, ... } } and each item
 --   the same for one item, best profit first. Crafted also has
 --   `professions`: the same groups, one a profession, each with its own
---   `list`, "other" (no profession known) last.
+--   `list`, "other" (no profession known) last. Farmed has them too
+--   (Skinning, Mining, Herbalism, then "other") when anything in it was
+--   gathered.
 function MethodProfit:Summary(from, to, opts)
     local who = type(opts) == "table" and opts.who or nil
     local methods = {}
@@ -447,6 +468,8 @@ function MethodProfit:Summary(from, to, opts)
                 if key == "crafted" and item.profession == nil and ns.CraftedCost
                     and ns.CraftedCost.ProfessionOf then
                     item.profession = ns.CraftedCost:ProfessionOf(itemID, costs) or false
+                elseif key == "farmed" and item.profession == nil then
+                    item.profession = self:GatherProfession(itemID) or false
                 end
             end
         end
@@ -485,7 +508,14 @@ function MethodProfit:Summary(from, to, opts)
     end
     total.profit = total.income - total.cost
 
-    SplitByProfession(methods.crafted)
+    SplitByProfession(methods.crafted, MethodProfit.OTHER_CRAFTS)
+    -- Farmed opens into rows only when something in it was gathered; all
+    -- loot stays one plain list (from Forever, 2026-12-15).
+    SplitByProfession(methods.farmed, MethodProfit.OTHER_FARMED)
+    local farmedRows = methods.farmed.professions
+    if #farmedRows == 0 or (#farmedRows == 1 and farmedRows[1].key == MethodProfit.OTHER_FARMED) then
+        methods.farmed.professions = nil
+    end
 
     return { methods = methods, total = total }
 end

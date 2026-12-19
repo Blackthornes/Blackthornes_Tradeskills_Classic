@@ -208,6 +208,34 @@ Copied over since, one at a time:
     (Polestar and Keep On Hand, which Era doesn't have), #1698 (Forever's
     notes).
 
+- 2026-12-19: The shared SharedWindow fix from Farmer `acb1251` (the one
+  window stays shut after a close on leaving a vendor; Classic FILE_VERSION
+  11, with its test). Not taken: `4c4c5dc` and `0de22a5` (Classic
+  Tradeskills has no UI/Veil.lua), `ef831dc` (Forever's Vendors opening) and
+  `f8f7ecf` (Classic has no switches or toggle chips).
+  The same day, from Forever up to `39edb1a`, picked one by one (not every
+  commit up to it was looked at, so the line at the top stays):
+  `865b2d0` and `e24cef5` (no more `GetItemLocations`, which crashed Macs;
+  one copy kept per set), `11a2fef` (Forget Character tells Butler),
+  `640ccb6` (`Profit:AnalyseCounted`), `2577509` with the Cost part of
+  `b5c360e` (cooldown crafts left out of the queue's sub-crafts and the
+  output index; this takes the cooldown part `c90803f` came without),
+  `03fdfac` (the wheel stops while the drawer is folded), `89b0532` and
+  `3dbc7c2` (vendor prices from an old build read again, a vendor's
+  refusal saved, flips counted on that), `8c7ecf3` (Disenchant Results on
+  every character), `4e18246` (Farmed split by Skinning, Mining and
+  Herbalism; no new Farmer call, it reads the item's class),
+  `9b2e50e` and `38c4ddf` (a drawer row's icon opens its price history;
+  Classic has no crate rows, so that hint was left out) and `7802a05` (the
+  Key Bindings section). Not taken: the Forever item prices that came with
+  `89b0532` and `3dbc7c2` (Forever data), `d54069b` (Classic's Profit has no
+  game counts or not-needed parts), `7275848` (Classic has no per-line
+  value switch, and turning Value off already drops every line), `39edb1a`
+  (Classic shows no side by side chance and already rounds to one
+  decimal), the Cooldowns `entry.seen` part of `b5c360e` (Classic has no
+  `seen`), and the Snipe and Disenchant Quick Buy keys of `7802a05`
+  (Forever's newer auction house).
+
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.
 - Shared travel and arrow files, the same in all five Classic repos

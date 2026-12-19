@@ -255,6 +255,33 @@ local function TakeRequest()
     return true
 end
 
+-- The game build, read once a session. Forever changes vendor prices
+-- between builds: Golem Heart and Maker's Spark went from 2g 50c to 50s in
+-- build 71346 (2026-12-09), and a save from before it kept the 2g 50c and
+-- put a losing vendor flip on the Deals tab. So each price keeps the build
+-- it was read under (b), and one from another build is read again.
+local clientBuild
+
+local function ClientBuild()
+    if clientBuild == nil then
+        clientBuild = false
+        if type(GetBuildInfo) == "function" then
+            local ok, _, build = pcall(GetBuildInfo)
+            if ok and (type(build) == "string" or type(build) == "number") then
+                clientBuild = tostring(build)
+            end
+        end
+    end
+    return clientBuild or nil
+end
+
+--- Was this price read under another build than the one playing? Not when
+--- the build can't be read: then the saved price stands.
+local function OldBuild(known)
+    local now = ClientBuild()
+    return now ~= nil and known.b ~= now
+end
+
 --- Read an item from the client and keep it, or nil when the client does
 --- not have it right now.
 local function Remember(itemID)
@@ -280,7 +307,7 @@ local function Remember(itemID)
     local facts = { n = name, q = quality, l = itemLevel, c = classID, e = equipLoc,
                     v = type(sellPrice) == "number" and sellPrice or 0,
                     vt = tooltipRead and TOOLTIP_READ or nil,
-                    ch = charges }
+                    ch = charges, b = ClientBuild() }
     Store()[itemID] = facts
     waiting[itemID], attempts[itemID] = nil, nil
 
@@ -413,6 +440,12 @@ function Disenchant:GetSellPrice(itemID)
             tooltipRetried[itemID] = true
             known = fresh
         end
+    elseif OldBuild(known) and TakeRequest() then
+        -- Saved under another build: read again, a few a second like a
+        -- new item, so a long list never reads them all in one frame.
+        -- Until then the old price stands here, and SellPriceUnsure keeps
+        -- it off the Deals tab.
+        known = Fetch(itemID) or known
     end
 
     return known and known.v
@@ -421,10 +454,14 @@ end
 --- Is the vendor price for this item one the game's data may have wrong,
 --- because the item has charges and no sale on Forever has said what a
 --- vendor pays for it?
+--- Also while its price was saved under another game build and has not
+--- been read again yet. Then the second return is "build".
 function Disenchant:SellPriceUnsure(itemID)
     if ns.Vendor and ns.Vendor.GetPaid and ns.Vendor:GetPaid(itemID) then return false end
     local known = Store()[itemID]
-    return known ~= nil and (known.ch or 0) > 0
+    if known == nil then return false end
+    if OldBuild(known) then return true, "build" end
+    return (known.ch or 0) > 0
 end
 
 --- Forget what was read about items (for tests).
