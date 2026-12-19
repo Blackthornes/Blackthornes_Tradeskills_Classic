@@ -3634,6 +3634,7 @@ L["Set a new goal to keep going."] = "Ponte una nueva meta para seguir."
 L["Your goal now: %s"] = "Tu meta ahora: %s"
 L["Character:"] = "Personaje:"
 L["Other Crafts"] = "Otras profesiones"
+L["Other Farmed"] = "Otros farmeados"
 L["Sold by your characters on this realm."] = "Vendido por tus personajes en este reino."
 
 L["Craft Messages:"] = "Mensajes de fabricación:"

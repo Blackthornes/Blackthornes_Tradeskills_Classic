@@ -1508,6 +1508,13 @@ _G.BlackthornesFarmer.Looted:Has(itemID)   -- true or false; its own records onl
 Without Farmer it stays Other sales. If Farmer changes the call, change
 `MethodProfit:Farmed` too.
 
+Farmed opens into Skinning, Mining and Herbalism, the way Crafted opens
+into its professions (from Forever, 2026-12-15), told by the item's own
+kind (`MethodProfit:GatherProfession`: Trade Goods class 7, subclass 6
+Leather, 7 Metal & Stone, 9 Herb). Loot and fish stay together last as
+Other Farmed; with nothing gathered Farmed stays one list. No new Farmer
+call. Tested in `tools/test_methodprofit.lua` and `tools/test_sales.lua`.
+
 ## What the other addons want kept (the Sell list)
 
 The owner said build it (2026-10-16): the auction house drawer's Sell list

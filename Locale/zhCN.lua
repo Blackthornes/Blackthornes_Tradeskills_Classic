@@ -3631,6 +3631,7 @@ L["Set a new goal to keep going."] = "设定一个新目标，继续前进。"
 L["Your goal now: %s"] = "当前目标：%s"
 L["Character:"] = "角色："
 L["Other Crafts"] = "其他制作"
+L["Other Farmed"] = "其他自己刷的"
 L["Sold by your characters on this realm."] = "你在这个服务器上的角色卖出的物品。"
 
 L["Craft Messages:"] = "制作消息："
