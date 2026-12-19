@@ -208,6 +208,12 @@ Copied over since, one at a time:
     (Polestar and Keep On Hand, which Era doesn't have), #1698 (Forever's
     notes).
 
+- 2026-12-19: The shared SharedWindow fix from Farmer `acb1251` (the one
+  window stays shut after a close on leaving a vendor; Classic FILE_VERSION
+  11, with its test). Not taken: `4c4c5dc` and `0de22a5` (Classic
+  Tradeskills has no UI/Veil.lua), `ef831dc` (Forever's Vendors opening) and
+  `f8f7ecf` (Classic has no switches or toggle chips).
+
 Every catch-up reads `docs/CLASSIC_DIFFERENCES.md` first, and the PR that
 brings Forever commits over updates the line above to the newest one it took.
 - Shared travel and arrow files, the same in all five Classic repos
