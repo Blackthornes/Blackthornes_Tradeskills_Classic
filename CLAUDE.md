@@ -1246,7 +1246,10 @@ its chance, most likely first (`ItemTooltip:AddDisenchantResults`, from
 there are enough). "Disenchant Results on Tooltips:" on the Look page, Off,
 Shift or Always, Shift unless picked (`tooltipDisenchantResults`, on;
 `tooltipDisenchantShift`, true; Shift key "disenchant"; never rename
-them). Tested in `tools/test_disenchantresults.lua`. Not yet seen in game.
+them). "On Every Character:" under it (from Forever, 2026-12-14;
+`tooltipDisenchantAllCharacters`, off unless ticked, never rename it)
+shows the lines on characters without Enchanting too. Tested in
+`tools/test_disenchantresults.lua`. Not yet seen in game.
 
 ## Enchant costs on tooltips
 

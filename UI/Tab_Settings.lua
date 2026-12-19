@@ -1651,6 +1651,16 @@ local function Build(outer)
 
     widgets.disenchantTooltips = ShiftDropdown(disenchantTipRow, "disenchant", "tooltipDisenchantResults")
 
+    -- Under it (from Forever, 2026-12-14): the same lines on characters
+    -- without Enchanting too. Off unless ticked.
+    local disenchantEveryRow = CreateRow(pages.tooltips, 1, L["On Every Character:"],
+        L["Shows disenchant results on characters without Enchanting too."])
+
+    widgets.disenchantEvery = Widgets.CreateCheckbox(disenchantEveryRow, L["On"], function(checked)
+        Config:Set("tooltipDisenchantAllCharacters", checked)
+    end, false)
+    widgets.disenchantEvery:SetPoint("TOPLEFT", CONTROL_X, -2)
+
     -- Asked 2026-10-20: what a Waylaid Crate costs to fill, on its tooltip.
     -- Only where the crates exist (not on Era).
     if ns.MerchantsFavor then
@@ -3069,6 +3079,7 @@ local function Refresh()
     widgets.mouseWheel:SetChecked(Config:Get("mouseWheelListing") == true)
     widgets.saleTotal:SetChecked(Config:Get("saleTotal") == true)
     widgets.overcutting:SetChecked(Config:Get("overcutting") == true)
+    widgets.disenchantEvery:SetChecked(Config:Get("tooltipDisenchantAllCharacters") == true)
     widgets.listAt:SetValue(Config:Get("listAt") == "average" and "average" or "cheapest", true)
     GreyOvercutting(widgets, Config:Get("listAt") == "average")
     widgets.subCrafts:SetChecked(Config:Get("autoQueueSubCrafts") ~= false)

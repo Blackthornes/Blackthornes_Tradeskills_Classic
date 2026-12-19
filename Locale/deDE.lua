@@ -2758,6 +2758,8 @@ L["On a recipe, shows its cost, what it sells for, and how many crafts pay it ba
 L["Enchant Costs on Tooltips:"] = "Verzauberungskosten in Tooltips:"
 L["On an enchant, shows what each material costs and who knows it."] = "Zeigt bei einer Verzauberung, was jedes Material kostet und wer sie kennt."
 L["Disenchant Results on Tooltips:"] = "Entzauberungsergebnisse in Tooltips:"
+L["On Every Character:"] = "Auf jedem Charakter:"
+L["Shows disenchant results on characters without Enchanting too."] = "Zeigt Entzauberungsergebnisse auch auf Charakteren ohne Verzauberkunst."
 L["On gear you can disenchant, shows what it can break into and the chance of each."] = "Zeigt bei Ausrüstung, die du entzaubern kannst, was dabei herauskommen kann und wie wahrscheinlich es ist."
 L["Recipes to Learn:"] = "Rezepte zum Lernen:"
 L["Upgrade Arrows:"] = "Verbesserungspfeile:"
