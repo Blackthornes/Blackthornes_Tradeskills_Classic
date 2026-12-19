@@ -23,6 +23,15 @@ tell a friend: no hype, no questions to the reader, no exclamation marks
 outside the thanks line, no dashes as punctuation, no "now you can". The
 tool prints a note for a shipped line that reads like an advert.
 
+## 0.15.0
+
+- Disenchant results can show on the tooltip on every character.
+- Farmed sales are split into Skinning, Mining and Herbalism.
+- Click an item's icon in the auction drawer to see its price history.
+
+Fixes and changes:
+- Various bug fixes.
+
 ## 0.14.0
 
 - The Characters tab shows Fishing.

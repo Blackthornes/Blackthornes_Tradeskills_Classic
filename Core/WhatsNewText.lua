@@ -5,6 +5,11 @@
 local _, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.15.0", lines = {
+        "Disenchant results can show on the tooltip on every character.",
+        "Farmed sales are split into Skinning, Mining and Herbalism.",
+        "Click an item's icon in the auction drawer to see its price history.",
+    } },
     { version = "0.14.0", lines = {
         "The Characters tab shows Fishing.",
         "All Recipes has Queue All.",
@@ -17,14 +22,5 @@ ns.WHATS_NEW = {
         "Smelting ore for bars is part of the plan.",
         "The way there walks around zones too high for you.",
         "The way there leads a ghost back to its body.",
-    } },
-    { version = "0.12.0", lines = {
-        "Post at Minimum Profit keeps listings above a profit you pick.",
-        "Minimums by Profession sets a lowest price for each profession.",
-        "A recipe wishlist keeps the recipes you want to learn.",
-        "Item tooltips say what an item is used in.",
-        "Road to 300 has Stop At, Fewest Materials and Skip on each step.",
-        "The queue can be sorted.",
-        "The Sell list has a Price History button.",
     } },
 }
