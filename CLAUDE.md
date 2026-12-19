@@ -652,6 +652,19 @@ crafts the player told Butler to stop suggesting; they are passed over, so
 the next best answers. Tested in `tools/test_butlercraft.lua`. Keep both stable; Butler's
 `Logic/Sisters.lua` reads them.
 
+Forget Character tells Butler (2026-12-19, from Forever's `11a2fef`):
+once the Characters tab's Forget Character has forgotten a character
+here, `Recipes:TellButlerForgot(key)` calls, inside a pcall,
+
+```lua
+_G.BlackthornesButler.Jobs:ForgetCharacter(guid)   -- true when Butler forgot it
+```
+
+so Butler lets go of what it keeps under that GUID. Without Butler, or
+with one that lacks the call, nothing happens. Tested in
+`tools/test_forgetbutler.lua`. If Butler renames it, change
+`Recipes:TellButlerForgot` too.
+
 ## Random suffix prices
 
 A player asked (2026-10-15, the owner said build it): gear "of the Monkey"
