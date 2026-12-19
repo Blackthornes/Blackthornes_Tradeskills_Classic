@@ -770,6 +770,8 @@ function PostPanel:Build()
         onToggle = function()
             PostPanel:ApplyHeight()
             PostPanel:Refresh()
+            -- Folded, the mouse wheel goes back to the camera (from Forever).
+            if ns.AuctionWheel then ns.AuctionWheel:Update() end
         end,
     })
 
