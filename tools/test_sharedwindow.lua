@@ -30,6 +30,9 @@
 --      window keeps where it was dragged; Set Default puts every one back.
 --  12. Docked at the vendor it takes the vendor window's layer (never
 --      above MEDIUM), so the game's pop-ups show over it; elsewhere HIGH.
+--  13. Closed by an addon that is not leaving by itself just after a game
+--      window closes, it does not come back on the addon open before a
+--      moment later; Close(true) on leaving still goes back.
 
 local NAMES = { "CreateFrame", "UIParent", "C_Timer", "time", "BlackthornesWindow",
     "UISpecialFrames", "GetCursorPosition", "GetTime", "MailFrame", "OpenMailFrame", "MerchantFrame", "AuctionFrame" }
@@ -448,6 +451,43 @@ do
         assert(layer == "HIGH", "and HIGH once it closes (" .. case.what .. ")")
     end
     frame.SetFrameStrata, MerchantFrame.GetFrameStrata = nil, nil
+end
+
+-- 13. Two addons at the vendor: one opens the window, another turns it to
+-- itself, and on leaving that one closes what it opened. That close is the
+-- last word: the window must not come back on the first a moment later.
+do
+    local pending = {}
+    C_Timer = { After = function(_, fn) table.insert(pending, fn) end }
+    local function RunTimers()
+        local list = pending
+        pending = {}
+        for _, fn in ipairs(list) do fn() end
+    end
+    SW.Open("gamma")
+    RunTimers()
+    now = now + 5
+    SW.Arrived("vendor")
+    SW.Open("tradeskills")
+    RunTimers()
+    assert(SW.IsOpen() and BlackthornesWindow.current == t, "Tradeskills up at the vendor")
+    SW.Left("vendor")
+    SW.Close()
+    RunTimers()
+    assert(not SW.IsOpen(), "closed on leaving the vendor, it stays closed")
+    -- An addon's own close on leaving still goes back.
+    SW.Open("gamma")
+    RunTimers()
+    now = now + 5
+    SW.Arrived("vendor")
+    SW.Open("alpha")
+    RunTimers()
+    assert(BlackthornesWindow.current == a, "alpha at the vendor")
+    SW.Left("vendor")
+    SW.Close(true)
+    RunTimers()
+    assert(SW.IsOpen() and BlackthornesWindow.current == c, "Close(true) on leaving: back on gamma")
+    C_Timer = nil
 end
 
 SW.SetOn(false)
