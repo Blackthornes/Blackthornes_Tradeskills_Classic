@@ -1,9 +1,9 @@
-<!-- Blackthornes Tradeskills: key bindings, under Options, Keybindings,
-     AddOns. Names are set in UI/Main.lua. The client loads this file by
+<!-- Blackthornes Tradeskills: key bindings, in their own section of
+     Options, Keybindings. Names are set in UI/Main.lua. The client loads this file by
      itself; it is not listed in the TOC. -->
 <Bindings>
-    <Binding name="BLACKTHORNESTS_TOGGLE" header="BLACKTHORNESTS" category="ADDONS">
+    <Binding name="BLACKTHORNESTS_TOGGLE" category="BINDING_CATEGORY_BLACKTHORNESTS">
         BlackthornesTS.UI:Toggle()
     </Binding>
-    <Binding name="CLICK BlackthornesTSDisenchant:LeftButton" category="ADDONS"/>
+    <Binding name="CLICK BlackthornesTSDisenchant:LeftButton" category="BINDING_CATEGORY_BLACKTHORNESTS"/>
 </Bindings>

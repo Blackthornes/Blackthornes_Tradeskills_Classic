@@ -1897,6 +1897,16 @@ Sell the click also picks the row; on Buy the search hint leaves while the
 mouse is on the icon. No setting, nothing saved. Tested in
 `tools/test_iconpricehistory.lua`. Not yet seen in game.
 
+## Key Bindings section
+
+From Forever's `7802a05` (2026-12-19): the game's Key Bindings page titles
+a section by its binding category and draws a `header` line as a blank
+row, so every key sat under AddOns with no name over it. Each key in
+`Bindings.xml` now sits in `BINDING_CATEGORY_BLACKTHORNESTS`, set in
+`UI/Main.lua` to the addon's name beside `BINDING_HEADER_BLACKTHORNESTS`
+(kept). A new key takes the same category. Tested in
+`tools/test_keysections.lua`. Not yet seen in game.
+
 ## The searched item's price
 
 A player asked, the owner said build it from a mockup (2026-10-30), Era
