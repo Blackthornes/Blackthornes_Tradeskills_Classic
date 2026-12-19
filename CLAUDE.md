@@ -1881,6 +1881,22 @@ valuable first of what Sell shows). Beside it on Sell, a Duration box (2, 8 or 2
 hours, opening upward) sets the same `postDuration` as the Post tab's. Tested in `tools/test_postdrawer.lua`.
 Not yet seen in game.
 
+## Click the icon for Price History
+
+From Forever (the owner said build it from a mockup, 2026-12-17; brought
+over 2026-12-19): on the drawer's Sell and Buy rows and the Lists view's
+item rows, a plain click on the item's icon opens the Prices tab on it
+(`PricesUI:ShowItem`). `Widgets.PriceHistorySpot(row, opts)` makes the
+spot (the row's height from its left edge to where the name starts, 25 on
+Sell and Buy, 40 on Lists) with a 2 px `accentHi` edge round the icon under
+the mouse, and the row's hover ends with "Click to see its price history"
+(`Widgets.AddPriceHistoryHint`, from the scroll list's OnEnter and its
+tooltip redraw). Each list's updateRow ends with `spot:Follow()`. Shift,
+Ctrl, right clicks and a folded window pass to the row's own OnClick. On
+Sell the click also picks the row; on Buy the search hint leaves while the
+mouse is on the icon. No setting, nothing saved. Tested in
+`tools/test_iconpricehistory.lua`. Not yet seen in game.
+
 ## The searched item's price
 
 A player asked, the owner said build it from a mockup (2026-10-30), Era

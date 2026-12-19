@@ -2377,6 +2377,161 @@ function Widgets.ItemHotspot(icon, cover)
     return spot
 end
 
+--- True when a frame sits in a window folded with the fold gem.
+function Widgets.InFoldedWindow(frame)
+    local current = frame
+    for _ = 1, 30 do
+        if type(current) ~= "table" then return false end
+        local fold = rawget(current, "blackthornesFold")
+        if type(fold) == "table" and fold.folded == true then return true end
+        local getParent = current.GetParent
+        if type(getParent) ~= "function" then return false end
+        local ok, parent = pcall(getParent, current)
+        if not ok then return false end
+        current = parent
+    end
+    return false
+end
+
+--- A modified click, by the game's own setting when it has one.
+local function ModifiedClick(kind, key)
+    local modified = _G.IsModifiedClick
+    if type(modified) == "function" then
+        local ok, on = pcall(modified, kind)
+        if ok then return on and true or false end
+    end
+    local down = _G[key]
+    if type(down) ~= "function" then return false end
+    local ok, on = pcall(down)
+    return ok and on and true or false
+end
+
+--- The spot over a list row's item icon that opens its Price History
+--- (the owner said build it, 2026-12-17): the row's full height, from its
+--- left edge to `opts.right`, where the name starts. Under the mouse the
+--- icon gets a 2 px bright gold edge and the row's own hover ends with
+--- "Click to see its price history". A plain left click runs
+--- `opts.onClick(data, itemID, link)` if given, then opens the Prices tab on
+--- the item, by its link so a random suffix opens as itself. Shift, Ctrl and
+--- right clicks stay the row's. `opts.item(data)` gives the row's itemID and
+--- link, or nil where the row has no spot. The list's updateRow calls
+--- spot:Follow(data) last, so the spot shows only with an item icon.
+function Widgets.PriceHistorySpot(row, opts)
+    if not (row and row.icon) then return nil end
+    local icon = row.icon
+    local spot = CreateFrame("Button", nil, row)
+    spot:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    spot:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    spot:SetWidth(opts.right or 24)
+    if spot.SetFrameLevel and row.GetFrameLevel then
+        local ok, level = pcall(row.GetFrameLevel, row)
+        if ok and type(level) == "number" then spot:SetFrameLevel(level + 1) end
+    end
+    if spot.RegisterForClicks then spot:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+
+    -- The edge: four 2 px bars round the icon, over its 1 px quality ring.
+    local edges = {}
+    local r, g, b = Theme.Unpack("accentHi")
+    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local edge = spot:CreateTexture(nil, "OVERLAY")
+        edge:SetColorTexture(r, g, b, 1)
+        if side == "TOP" or side == "BOTTOM" then
+            edge:SetPoint(side .. "LEFT", icon, side .. "LEFT", -1, side == "TOP" and 1 or -1)
+            edge:SetPoint(side .. "RIGHT", icon, side .. "RIGHT", 1, side == "TOP" and 1 or -1)
+            edge:SetHeight(2)
+        else
+            edge:SetPoint("TOP" .. side, icon, "TOP" .. side, side == "LEFT" and -1 or 1, 1)
+            edge:SetPoint("BOTTOM" .. side, icon, "BOTTOM" .. side, side == "LEFT" and -1 or 1, -1)
+            edge:SetWidth(2)
+        end
+        edge:Hide()
+        edges[#edges + 1] = edge
+    end
+    spot.edges = edges
+
+    local function Edge(on)
+        for _, edge in ipairs(edges) do edge:SetShown(on and true or false) end
+    end
+
+    local function Item()
+        local data = row.data
+        if data == nil or not opts.item then return nil end
+        local ok, itemID, link = pcall(opts.item, data)
+        if not ok or type(itemID) ~= "number" then return nil end
+        return itemID, type(link) == "string" and link or nil
+    end
+
+    local function CanOpen()
+        local prices = ns.PricesUI
+        return prices ~= nil and type(prices.ShowItem) == "function"
+    end
+
+    --- Shown only over an item icon the Prices tab can open.
+    function spot:Follow()
+        local on = icon:IsShown() and CanOpen() and Item() ~= nil
+        self:SetShown(on and true or false)
+        if not on then
+            self.hovered = false
+            Edge(false)
+        end
+    end
+
+    -- The row stays lit under the spot, with its own hover; the row's
+    -- OnEnter adds the last line while the spot is hovered
+    -- (Widgets.AddPriceHistoryHint).
+    spot:SetScript("OnEnter", function(self)
+        self.hovered = true
+        Edge(true)
+        local enter = row:GetScript("OnEnter")
+        if enter then enter(row) end
+    end)
+    spot:SetScript("OnLeave", function(self)
+        self.hovered = false
+        Edge(false)
+        local leave = row:GetScript("OnLeave")
+        if leave then leave(row) end
+    end)
+    spot:HookScript("OnHide", function(self)
+        self.hovered = false
+        Edge(false)
+    end)
+
+    spot:SetScript("OnClick", function(_, mouseButton)
+        local plain = mouseButton ~= "RightButton"
+            and not ModifiedClick("CHATLINK", "IsShiftKeyDown")
+            and not ModifiedClick("DRESSUP", "IsControlKeyDown")
+        local itemID, link = Item()
+        if not (plain and itemID and CanOpen()) or Widgets.InFoldedWindow(row) then
+            local click = row:GetScript("OnClick")
+            if click then click(row, mouseButton) end
+            return
+        end
+        if opts.onClick then pcall(opts.onClick, row.data, itemID, link) end
+        if GameTooltip then GameTooltip:Hide() end
+        ns.PricesUI:ShowItem(itemID, link)
+    end)
+
+    spot:Hide()
+    row.priceSpot = spot
+    return spot
+end
+
+--- True while the mouse is on a row's Price History spot.
+function Widgets.OnPriceHistorySpot(row)
+    local spot = row and rawget(row, "priceSpot")
+    return spot ~= nil and spot.hovered == true and spot:IsShown() and true or false
+end
+
+--- The last line of a row's hover while the mouse is on its icon.
+function Widgets.AddPriceHistoryHint(row)
+    if not Widgets.OnPriceHistorySpot(row) then return end
+    if not (GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(row)) then return end
+    -- A blank line first, so it stands apart from the row's own hints.
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L["Click to see its price history"], 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+end
+
 -- Row Size (the owner said build it, 2026-11-21): "roomy" as the lists
 -- have always been, or "compact", the game's tighter rows. Read once, at the
 -- first list made, so a change waits for /reload as Text Size does. Only
@@ -2584,6 +2739,7 @@ function Widgets.CreateScrollList(parent, opts)
                 self.tipFor = TipIdentity(self.data)
                 opts.onEnter(self, self.data)
                 Widgets.AddClickHint(self, opts.clickHint, self.data)
+                Widgets.AddPriceHistoryHint(self)
             end
         end)
 
@@ -2762,6 +2918,7 @@ function Widgets.CreateScrollList(parent, opts)
                     and row:IsMouseOver() and OwnsTooltip(row) then
                     row.tipFor = TipIdentity(row.data)
                     opts.onEnter(row, row.data)
+                    Widgets.AddPriceHistoryHint(row)
                 end
             end
         end
