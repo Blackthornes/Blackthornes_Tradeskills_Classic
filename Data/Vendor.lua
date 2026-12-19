@@ -180,6 +180,84 @@ function Vendor:ReadBuyback()
     return changed
 end
 
+-- An item a vendor won't take at all can still have a sell price in the
+-- item data (found on Forever, 2026-12-13: a vendor value showed, so it
+-- was bought off the auction house to sell and the vendor said no). So the game's "doesn't want that item" error at a
+-- merchant saves a payout of 0 for the item it was about: the one on the
+-- cursor (dragged onto the merchant), else the one in the bag slot under
+-- the mouse (right-clicked). Nothing hooks the bag calls, which would
+-- block using items (see tools/test_baguse_notaint.lua). A real sale later
+-- puts the price back (ReadBuyback).
+
+local function BagItemID(bag, slot)
+    if Util.HasFunction("C_Container.GetContainerItemID") then
+        local ok, itemID = pcall(C_Container.GetContainerItemID, bag, slot)
+        if ok and type(itemID) == "number" and itemID > 0 then return itemID end
+    end
+    return nil
+end
+
+--- The bag slot under the mouse, read from the button there. Read only.
+local function SlotUnderMouse()
+    local focus
+    if type(GetMouseFoci) == "function" then
+        local ok, foci = pcall(GetMouseFoci)
+        focus = ok and type(foci) == "table" and foci[1] or nil
+    elseif type(GetMouseFocus) == "function" then
+        local ok, found = pcall(GetMouseFocus)
+        focus = ok and found or nil
+    end
+    if type(focus) ~= "table" then return nil end
+    local ok, bag, slot = pcall(function()
+        if type(focus.GetBagID) ~= "function" or type(focus.GetID) ~= "function" then return nil end
+        return focus:GetBagID() + 0, focus:GetID() + 0
+    end)
+    if ok and type(bag) == "number" and type(slot) == "number" and slot > 0 then return bag, slot end
+    return nil
+end
+
+local function IsRefusal(message)
+    local ok, same = pcall(function()
+        return type(ERR_VENDOR_DOESNT_BUY) == "string" and message == ERR_VENDOR_DOESNT_BUY
+    end)
+    return ok and same
+end
+
+local function CursorItemID()
+    if not Util.HasFunction("GetCursorInfo") then return nil end
+    local ok, kind, itemID = pcall(GetCursorInfo)
+    if ok and kind == "item" and type(itemID) == "number" then return itemID end
+    return nil
+end
+
+--- The item a vendor just said no to, or nil when it can't be told.
+function Vendor.RefusedItem()
+    local itemID = CursorItemID()
+    if itemID then return itemID end
+    local bag, slot = SlotUnderMouse()
+    if bag then return BagItemID(bag, slot) end
+    return nil
+end
+
+--- The game's error line: a vendor that won't buy the item offered.
+function Vendor:OnUIError(_, _, message)
+    if not self.isMerchantOpen or not IsRefusal(message) then return end
+
+    local itemID = Vendor.RefusedItem()
+    if not itemID then return end
+
+    local paid = self:GetPaidTable()
+    local record = paid[itemID]
+    if type(record) == "table" and record.pay == 0 then return end
+    paid[itemID] = { pay = 0, at = time() }
+
+    ns.Debug(("a vendor won't buy item %d"):format(itemID))
+    if ns.Disenchant then
+        ns.Disenchant.factsVersion = (ns.Disenchant.factsVersion or 0) + 1
+    end
+    if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
+end
+
 --------------------------------------------------------------------------------
 -- Reading a merchant
 --------------------------------------------------------------------------------
@@ -723,6 +801,8 @@ end
 --------------------------------------------------------------------------------
 
 function Vendor:OnEnable()
+    ns.RegisterEvent(self, "UI_ERROR_MESSAGE", self.OnUIError)
+
     ns.RegisterEvent(self, "MERCHANT_SHOW", function()
         Vendor.isMerchantOpen = true
 
