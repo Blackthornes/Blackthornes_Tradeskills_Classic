@@ -144,8 +144,14 @@ function VendorFlips:GetAuctionRows(opts)
         -- game's data can be several times what a vendor pays (Minor Wizard
         -- Oil showed a 1s flip that lost 3s, 2026-10-09). Left out until a
         -- sale says what it is worth.
-        if vendor and ns.Disenchant.SellPriceUnsure and ns.Disenchant:SellPriceUnsure(itemID) then
-            vendor = nil
+        -- A price saved under an older game build is held back the same
+        -- way until it is read again, and counts as not checked yet.
+        if vendor and ns.Disenchant.SellPriceUnsure then
+            local unsure, why = ns.Disenchant:SellPriceUnsure(itemID)
+            if unsure then
+                vendor = nil
+                if why == "build" then pending = pending + 1 end
+            end
         end
 
         if vendor and vendor > buy then
