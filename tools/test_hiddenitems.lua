@@ -129,6 +129,21 @@ check("the bar hides when the matches fit", not bar:IsShown())
 check("Restore All steps aside", not H.restoreAll:IsShown())
 check("the footer still counts every hidden item", Plain(H.footer:GetText()) == "120 hidden", H.footer:GetText())
 
+-- From the bottom of the list, a search with more matches than fit still
+-- starts at its first match (the bar kept its old place once and pulled
+-- the list back down with it).
+Type("")
+bar:SetValue(110)
+Type("junk 1")
+found = Names()
+check("a search from the bottom starts at its first match", H.offset == 0 and found[1] == "Junk 10",
+    H.offset .. " " .. tostring(found[1]))
+check("its bar sits at the top", bar:IsShown() and bar:GetValue() == 0, bar:GetValue())
+bar:SetValue(20)
+Type("junk 11")
+check("a narrower search from further down starts at the top", H.offset == 0 and Names()[1] == "Junk 11",
+    H.offset .. " " .. tostring(Names()[1]))
+
 Type("  thing 5 ")
 found = Names()
 check("the game's name now is searched too", #found == 1 and rows[1].itemID == 1005, table.concat(found, ", "))
@@ -196,6 +211,11 @@ H:Toggle(buiAH)
 check("a second click closes it", not H:IsShown())
 H:Toggle(buiAH)
 check("an old search is cleared on opening", search:GetText() == "" and #Names() == 10, search:GetText())
+bar:SetValue(110)
+H:Toggle(buiAH)
+Hidden(db, 40)
+H:Toggle(buiAH)
+check("opened again on a shorter list, it starts at the top", H.offset == 0 and bar:GetValue() == 0, H.offset)
 
 check("no errors in the game", #game.errors == 0, game.errors[1])
 
