@@ -112,42 +112,60 @@ function Motion:Run(owner, slot, duration, apply, opts)
     self:Driver():Show()
 end
 
---- Stop a running tween where it is. `finish` lands it at its end first.
-function Motion:Stop(owner, slot, finish)
-    for index = #self.tweens, 1, -1 do
-        local tween = self.tweens[index]
-        if tween.owner == owner and (slot == nil or tween.slot == slot) then
-            table.remove(self.tweens, index)
+local function Fits(tween, owner, slot)
+    return tween and tween.owner == owner and (slot == nil or tween.slot == slot)
+end
+
+local function StopIn(tweens, owner, slot, finish)
+    for index = #tweens, 1, -1 do
+        local tween = tweens[index]
+        if Fits(tween, owner, slot) then
+            table.remove(tweens, index)
             if finish then Finish(tween) end
         end
     end
 end
 
---- Whether a tween is running for this owner (and slot, when given).
-function Motion:Running(owner, slot)
-    for _, tween in ipairs(self.tweens) do
-        if tween.owner == owner and (slot == nil or tween.slot == slot) then return true end
+local function RunningIn(tweens, owner, slot)
+    for _, tween in ipairs(tweens) do
+        if Fits(tween, owner, slot) then return true end
     end
     return false
+end
+
+--- Stop a running tween where it is. `finish` lands it at its end first.
+--- One tween's end can stop another that waits its turn in the same step.
+function Motion:Stop(owner, slot, finish)
+    if self.waiting then StopIn(self.waiting, owner, slot, finish) end
+    StopIn(self.tweens, owner, slot, finish)
+end
+
+--- Whether a tween is running for this owner (and slot, when given).
+function Motion:Running(owner, slot)
+    return RunningIn(self.tweens, owner, slot)
+        or (self.waiting ~= nil and RunningIn(self.waiting, owner, slot))
 end
 
 --- Land every running tween at its end. For the tests, and for effects
 --- being turned off mid-animation.
 function Motion:FinishAll()
-    local tweens = self.tweens
+    local tweens, waiting = self.tweens, self.waiting
     self.tweens = {}
     for _, tween in ipairs(tweens) do Finish(tween) end
+    while waiting and waiting[1] do Finish(table.remove(waiting, 1)) end
     if self.driver then self.driver:Hide() end
 end
 
 function Motion:Step(elapsed)
     elapsed = tonumber(elapsed) or 0
 
+    -- Each leaves `waiting` as its turn comes, so Stop finds the ones to come.
     local live = {}
-    local tweens = self.tweens
-    self.tweens = live
+    local waiting = self.tweens
+    self.tweens, self.waiting = live, waiting
 
-    for _, tween in ipairs(tweens) do
+    while waiting[1] do
+        local tween = table.remove(waiting, 1)
         tween.age = tween.age + elapsed
 
         if tween.age >= 0 then
@@ -164,6 +182,8 @@ function Motion:Step(elapsed)
             live[#live + 1] = tween
         end
     end
+
+    self.waiting = nil
 
     -- Tweens started from inside an apply or done landed in `live` already.
     if #self.tweens == 0 and self.driver then self.driver:Hide() end
