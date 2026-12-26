@@ -3,7 +3,7 @@
 Where this Classic Era copy stands against Forever Tradeskills
 (`Blackthornes/Blackthornes_Tradeskills`). Forever is only ever read from here.
 
-Last Forever commit copied over: `ed12f29` (Forever main, 2026-12-05).
+Last Forever commit copied over: `799f9f1` (Forever main, 2026-12-25).
 The first copy was made from `94517cf` (Forever main, the merge of its
 PR #964, 2026-10-24). This copy was made from it with its history on
 2026-10-24.
@@ -273,3 +273,16 @@ brings Forever commits over updates the line above to the newest one it took.
   `a186ce1` (Forever's list sets), `e5006f3`, `906ee8d` (Forever's newer
   auction house window), `aa83eb2` (needs the Profit tab's newer stock
   cell) and `fef4769` (Forever's Enchanting window).
+- 2026-12-26 idea check: `5fdc0ed` (an animation stopped mid step stays
+  stopped), `d327a24` (a transmute is said ready once), `f67733d`
+  (an item name saved in another language is read again) and the What's
+  New font fix. Not taken: `579ea39` (needs Forever's newer profit
+  code), `4a5ab18`, `986e4e6`, `34dab64`, `da519d6`, `e6adb05`, `8211ff1`,
+  `273cf58` (built on Forever's newer mail ledger), `02a2f4b`, `83c4235`,
+  `d6080c8` (Forever's newer Profit tab), `70d0a55`, `550700b`, `99e2339`
+  (Forever's newer craft pane, auction buys and vendor reading),
+  `068dbd0`, `9bdae81`, `133bf93`, `7485c5b`, `f9b2484` (Forever's newer
+  road plan), `0b34a19`, `b400b35` (needs the Enchant sheet),
+  `64a9464`, `07d638b`, `c06b5c1` (need Forever's test game),
+  `814c89c`, `674b480`, `0047d2b`, `4ef896c`, `e7c5ea9`, `dbd5098`,
+  `19055dd`, `5095eadc`, `1208763` (built on Forever-only parts).
