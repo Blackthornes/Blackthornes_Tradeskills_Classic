@@ -41,8 +41,7 @@ function HiddenItems.Name(entry)
     local name = Util and Util.GetItemLabel and Util.GetItemLabel(entry.itemID)
     -- Not loaded by the game yet it reads "item 12345": the name kept when
     -- it was hidden reads better, and is the one the search finds.
-    if type(name) ~= "string" or name == ""
-        or (name == L.Format("item %d", entry.itemID) and entry.name ~= "item " .. tostring(entry.itemID)) then
+    if type(name) ~= "string" or name == "" or name == L.Format("item %d", entry.itemID) then
         name = entry.name
     end
     local r, g, b
@@ -179,8 +178,6 @@ function HiddenItems:Build()
     bar:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 0, 0)
     bar:Hide()
     bar.onValueChanged = function(value)
-        -- The list setting the bar is not the player moving it.
-        if HiddenItems.placingBar then return end
         if value ~= HiddenItems.offset then
             HiddenItems.offset = value
             HiddenItems:Refresh()
@@ -309,18 +306,13 @@ function HiddenItems:Refresh()
     -- on Restore took some of it.
     self.frame:SetWidth(WIDTH + strip + (restoreWidth - BUTTON_WIDTH))
 
-    -- The bar follows the list. Its new ends move its old place, and that
-    -- must not pull the list along: a new search, or the window opened
-    -- again, starts at the top.
     local bar = self.bar
-    self.placingBar = true
     bar:SetMinMaxValues(0, most)
-    bar:SetValue(self.offset or 0)
-    self.placingBar = false
     bar:SetShown(most > 0)
     if most > 0 then
         bar:SetThumbHeight(math.max(20, math.floor(shown * ROW_HEIGHT * ROWS / #items)))
     end
+    if bar:GetValue() ~= (self.offset or 0) then bar:SetValue(self.offset or 0) end
 
     self.footer:ClearAllPoints()
     self.footer:SetPoint("TOPLEFT", self.list, "BOTTOMLEFT", 0, -12)
