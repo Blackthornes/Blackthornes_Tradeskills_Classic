@@ -287,6 +287,14 @@ function Cooldowns:NoteRecipe(recipeID, info)
         local entries = Store() and Store()[key]
         if not (entries and entries["spell:" .. recipeID]) then return end
     end
+    -- For a second or two after any craft the window says every recipe is
+    -- cooling down (the global cooldown). Kept, that made a transmute that was
+    -- up "come ready" again after each craft (2026-12-21). So a wait that
+    -- short changes no saved time; with none saved, the craft is ready.
+    if left and left > 0 and left < Cooldowns.MIN_SECONDS then
+        local entry = Store() and Store()[key] and Store()[key]["spell:" .. recipeID]
+        left = not (entry and entry.readyAt) and 0 or nil
+    end
     local name = type(info) == "table" and type(info.name) == "string" and info.name or nil
     Note(key, "spell:" .. recipeID, { name = name, recipeID = recipeID, track = known }, left, nil, true)
 end
