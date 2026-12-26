@@ -567,11 +567,8 @@ ns.RegisterEvent(QueueMailPanel, "MAIL_CLOSED", function()
 end)
 
 -- Items going into a mail and coming out of the bags change what is left.
--- Heard while the mailbox is open, shown or not: a craft made there, or
--- items taken back out of a mail, bring a shut list back (it used to wait
--- for the next visit). The close gem still keeps it shut (Draw).
 ns.RegisterEvent(QueueMailPanel, "BAG_UPDATE_DELAYED", function()
-    if not QueueMailPanel.dismissed and QueueMailPanel.MailboxOpen()
+    if QueueMailPanel.frame and QueueMailPanel.frame:IsShown()
         and not ns.QueueMail.filling and not ns.QueueMail.taking then
         QueueMailPanel:Refresh()
     end
