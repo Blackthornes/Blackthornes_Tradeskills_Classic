@@ -102,7 +102,7 @@ function RecipeBookView.BackAt(itemID, price, yield, vendor)
         local ok, value = pcall(ns.Profit.NetFromListing, ns.Profit, itemID, price)
         if ok and type(value) == "number" then net = value end
     end
-    if not net then net = price * (1 - ((ns.Config and ns.Config:Get("auctionCut")) or 0.05)) end
+    if not net then net = price * (1 - Util.AuctionCut()) end
     local back = math.max(0, net) * (yield or 1)
     if type(vendor) == "number" and vendor > back then back = vendor end
     return back

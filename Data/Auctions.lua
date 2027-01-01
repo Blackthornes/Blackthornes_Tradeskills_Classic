@@ -539,6 +539,52 @@ function Auctions:GetStock(itemID)
 end
 
 --------------------------------------------------------------------------------
+-- Which auction house is open
+--------------------------------------------------------------------------------
+
+-- The goblin auction houses take a bigger cut (Util.AuctionCut). The game
+-- says which one is open by the auctioneer's side: yours or the other for
+-- your own side's houses, none (or "Neutral") for a goblin one.
+local function AskHouse()
+    if not UnitExists or not UnitFactionGroup then return nil end
+    local ok, exists = pcall(UnitExists, "npc")
+    if not ok or not exists then return nil end
+    local okSide, side = pcall(UnitFactionGroup, "npc")
+    if not okSide then return nil end
+    if side == "Alliance" or side == "Horde" then return "home" end
+    if side == nil or side == "" or side == "Neutral" then return "neutral" end
+    return nil
+end
+
+-- Profits kept in lists were worked out at the old cut.
+local function PricesMoved()
+    if ns.Prices and ns.Prices.Touch then pcall(ns.Prices.Touch, ns.Prices) end
+end
+
+--- "home" or "neutral" while the auction house is open, else "home".
+-- Read once a visit and kept until it closes.
+function Auctions:CurrentHouse()
+    if not (ns.Scanner and ns.Scanner.isAuctionHouseOpen) then return "home" end
+    if self.house then return self.house end
+    local house = AskHouse()
+    if not house then return "home" end
+    self.house = house
+    if house == "neutral" then PricesMoved() end
+    return house
+end
+
+function Auctions:AtNeutralHouse()
+    return self:CurrentHouse() == "neutral"
+end
+
+--- The visit is over: forget which house it was.
+function Auctions:OnHouseClosed()
+    local was = self.house
+    self.house = nil
+    if was == "neutral" then PricesMoved() end
+end
+
+--------------------------------------------------------------------------------
 -- Reading owned auctions
 --------------------------------------------------------------------------------
 
@@ -982,6 +1028,9 @@ function Auctions:OnEnable()
     self.openRefreshes = 0
 
     ns.RegisterEvent(self, "AUCTION_HOUSE_SHOW", function()
+        -- The auctioneer is the one in front of you now.
+        Auctions:OnHouseClosed()
+        Auctions:CurrentHouse()
         -- Slight delay: the auction house is not ready to answer queries the
         -- instant it opens.
         C_Timer.After(0.5, function()
@@ -993,6 +1042,10 @@ function Auctions:OnEnable()
             Auctions.openRefreshes = (Auctions.openRefreshes or 0) + 1
             Auctions:Refresh({ force = true })
         end)
+    end)
+
+    ns.RegisterEvent(self, "AUCTION_HOUSE_CLOSED", function()
+        Auctions:OnHouseClosed()
     end)
 
     -- Posting or cancelling changes the count, so re-read rather than drift.

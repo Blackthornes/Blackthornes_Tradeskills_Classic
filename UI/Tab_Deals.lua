@@ -451,7 +451,7 @@ local function UpdateResaleDetail(detail, entry)
     block.bar:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -71)
     block.bar:Set(entry.resell > 0 and entry.gain / entry.resell or 0, "profit")
 
-    local cut = math.floor((ns.Config:Get("auctionCut") or 0.05) * 100 + 0.5)
+    local cut = math.floor(Util.AuctionCut() * 100 + 0.5)
     if entry.depositKnown and entry.depositCounts then
         block.verdict:SetText(L.Format("Buy it, list it again at %s, and keep about %s each after the %d%% cut and the deposit.",
             Plain(entry.resell), Plain(entry.gain), cut))
@@ -569,7 +569,7 @@ local function BuildKey()
         tostring(state.routes.auction), tostring(state.routes.vendor),
         tostring(ns.Config:Get("minProfit")),
         tostring(ns.Config:Get("minMarginPercent")),
-        tostring(ns.Config:Get("auctionCut")),
+        tostring(Util.AuctionCut()),
         tostring(ns.Scanner and ns.Scanner.isAuctionHouseOpen and true or false),
     }, "|")
 end

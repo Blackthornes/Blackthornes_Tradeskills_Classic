@@ -40,7 +40,7 @@ local function ProfitAtPrice(recipe, cost, unitPrice)
 
     local yield = cost.yield or 1
     local revenue = unitPrice * yield
-    local cut = revenue * (ns.Config:Get("auctionCut") or 0.05)
+    local cut = revenue * Util.AuctionCut()
 
     local held = HeldDeposit(recipe.outputItemID, yield)
     local deposit = held and held * Profit.LostListings(recipe.outputItemID) or 0
@@ -458,7 +458,7 @@ function Profit:LeastProfitablePrice(itemID, minProfit)
     if not recipe or not cost or not cost.priceable then return nil end
 
     local yield = cost.yield or 1
-    local keep = 1 - (ns.Config:Get("auctionCut") or 0.05)
+    local keep = 1 - Util.AuctionCut()
     if yield <= 0 or keep <= 0 then return nil end
 
     -- Profit grows in a straight line with the price, so the break point
@@ -892,7 +892,7 @@ end
 --- auction house's cut and the deposits lost to relisting. A deposit not yet
 --- known counts as none, so this never undersells the listing.
 function Profit:NetFromListing(itemID, unitPrice)
-    local cut = ns.Config:Get("auctionCut") or 0.05
+    local cut = Util.AuctionCut()
     local deposit = ns.Posting:GetCachedUnitDeposit(itemID) or 0
     if deposit <= 0 then return unitPrice * (1 - cut) end
     return unitPrice * (1 - cut) - deposit * Profit.LostListings(itemID)
@@ -1456,7 +1456,7 @@ function Profit:Analyse(recipeID, characterKey, method)
     analysis.totalCost = cost.total
     analysis.costPerUnit = cost.perUnit
 
-    local auctionCut = ns.Config:Get("auctionCut") or 0.05
+    local auctionCut = Util.AuctionCut()
 
     -- Every way to turn the craft into gold, each costed in full.
     local ways = {}

@@ -143,6 +143,28 @@ function Util.Round(value, decimals)
     return math.floor(value * mult + 0.5) / mult
 end
 
+--- The auction house's cut of a sale (0.05 is 5%).
+--
+-- Your own side's auction houses keep 5%; the goblin (neutral) ones keep 15%.
+-- A cut the player typed in Settings counts at both and is never changed
+-- here. `house` is "home" or "neutral"; without it, the house open now.
+Util.HOME_CUT = 0.05
+Util.GOBLIN_CUT = 0.15
+
+function Util.AuctionCut(house)
+    local config = ns.Config
+    local cut = config and config.Get and tonumber(config:Get("auctionCut")) or Util.HOME_CUT
+    if math.abs(cut - Util.HOME_CUT) > 0.00001 then return cut end
+    local goblin
+    if house then
+        goblin = house == "neutral"
+    else
+        local auctions = ns.Auctions
+        goblin = auctions and auctions.AtNeutralHouse and auctions:AtNeutralHouse()
+    end
+    return goblin and Util.GOBLIN_CUT or cut
+end
+
 --- Clamp helper; the client provides Clamp() on mainline but we do not rely on it.
 function Util.Clamp(value, low, high)
     if value < low then return low end

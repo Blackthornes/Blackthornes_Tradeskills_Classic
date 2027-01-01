@@ -276,8 +276,7 @@ brings Forever commits over updates the line above to the newest one it took.
 - 2026-12-26 idea check: `5fdc0ed` (an animation stopped mid step stays
   stopped), `d327a24` (a transmute is said ready once), `f67733d`
   (an item name saved in another language is read again) and the What's
-  New font fix. Not taken: `579ea39` (needs Forever's newer profit
-  code), `4a5ab18`, `986e4e6`, `34dab64`, `da519d6`, `e6adb05`, `8211ff1`,
+  New font fix. Not taken: `4a5ab18`, `986e4e6`, `34dab64`, `da519d6`, `e6adb05`, `8211ff1`,
   `273cf58` (built on Forever's newer mail ledger), `02a2f4b`, `83c4235`,
   `d6080c8` (Forever's newer Profit tab), `70d0a55`, `550700b`, `99e2339`
   (Forever's newer craft pane, auction buys and vendor reading),
@@ -286,3 +285,10 @@ brings Forever commits over updates the line above to the newest one it took.
   `64a9464`, `07d638b`, `c06b5c1` (need Forever's test game),
   `814c89c`, `674b480`, `0047d2b`, `4ef896c`, `e7c5ea9`, `dbd5098`,
   `19055dd`, `5095eadc`, `1208763` (built on Forever-only parts).
+- 2027-01-01: `579ea39` (the goblin auction house's 15% cut) copied by
+  hand. Classic reads which house is open itself (`Auctions:CurrentHouse`,
+  by the auctioneer's side at AUCTION_HOUSE_SHOW), since it has none of
+  Forever's neutral price code, and every sum asks `Util.AuctionCut()`.
+  Sales heard in the mail keep the setting's cut (Classic has no auction
+  tracker). Still not taken: `38b5ecd`, `e14d2dd` (goblin houses keeping
+  their own prices).

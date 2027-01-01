@@ -311,7 +311,7 @@ end
 --- What a listing at `price` puts in your pocket, after the auction house's
 --- cut. The deposit is left out: it comes back when the item sells.
 function CraftedCost:NetOf(price)
-    local cut = ns.Config:Get("auctionCut") or 0.05
+    local cut = Util.AuctionCut()
     return math.floor(price * (1 - cut))
 end
 

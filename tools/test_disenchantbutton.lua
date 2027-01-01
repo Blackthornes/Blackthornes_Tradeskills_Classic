@@ -179,7 +179,7 @@ local function Fire(event, ...)
     for _, handler in ipairs(events[event] or {}) do handler.fn(handler.owner, event, ...) end
 end
 
-ns.Util = {
+ns.Util = { AuctionCut = function() return ns.Config and ns.Config.Get and ns.Config:Get("auctionCut") or 0.05 end,
     HasFunction = function(path)
         local value = _G
         for part in path:gmatch("[^.]+") do value = type(value) == "table" and value[part] or nil end
