@@ -292,3 +292,9 @@ brings Forever commits over updates the line above to the newest one it took.
   Sales heard in the mail keep the setting's cut (Classic has no auction
   tracker). Still not taken: `38b5ecd`, `e14d2dd` (goblin houses keeping
   their own prices).
+- 2027-01-01: `38b5ecd` (goblin houses keep their own prices in
+  `neutralPrices`, your side's filling in) and the Era part of `e14d2dd`
+  (a scan cut short by closing a goblin house keeps its rows there:
+  `Scanner.scanHouse`, `keepingHouse`). Forever's replicate snapshot parts
+  of `e14d2dd` are left out, since Era scans through `Data/LegacyScan.lua`.
+  Not taken: `dc68b72` (built on Forever's newer auction house).

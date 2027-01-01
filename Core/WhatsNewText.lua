@@ -5,6 +5,9 @@
 local _, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.16.0", lines = {
+        "Goblin auction houses keep their own prices.",
+    } },
     { version = "0.15.2", lines = {
         "Goblin auction houses now count their bigger cut.",
     } },
@@ -12,10 +15,5 @@ ns.WHATS_NEW = {
         "Disenchant results can show on the tooltip on every character.",
         "Farmed sales are split into Skinning, Mining and Herbalism.",
         "Click an item's icon in the auction drawer to see its price history.",
-    } },
-    { version = "0.14.0", lines = {
-        "The Characters tab shows Fishing.",
-        "All Recipes has Queue All.",
-        "Goblin Gold has a see-through button.",
     } },
 }

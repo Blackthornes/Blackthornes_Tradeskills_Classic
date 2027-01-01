@@ -100,6 +100,7 @@ function LegacyScan:Start()
     scanner.scanStartedAt = GetTime()
     scanner.scanStartedWall = time()
     scanner.isScanning = true
+    scanner.scanHouse = scanner.HouseNow and scanner:HouseNow() or nil
     self.state = { kind = "starting" }
 
     -- The game says whether the quick full scan is free once it takes a query
@@ -181,6 +182,7 @@ function LegacyScan:ReadList(batch)
     self.state = state
     local scanner = Scanner()
     scanner.isScanning = true
+    scanner.scanHouse = scanner.scanHouse or (scanner.HouseNow and scanner:HouseNow()) or nil
 
     local source
     source = {
@@ -214,7 +216,9 @@ function LegacyScan:StartPages()
     if self.state and self.state.timeout then self.state.timeout:Cancel() end
     self.generation = self.generation + 1
 
-    Scanner().isScanning = true
+    local scanner = Scanner()
+    scanner.isScanning = true
+    scanner.scanHouse = scanner.scanHouse or (scanner.HouseNow and scanner:HouseNow()) or nil
     self.state = { kind = "pages", page = 0, read = 0, rows = {} }
     ns.Print(L["scanning the auction house page by page..."])
     self:SendPage()

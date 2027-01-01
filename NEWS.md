@@ -23,6 +23,10 @@ tell a friend: no hype, no questions to the reader, no exclamation marks
 outside the thanks line, no dashes as punctuation, no "now you can". The
 tool prints a note for a shipped line that reads like an advert.
 
+## 0.16.0
+
+- Goblin auction houses keep their own prices.
+
 ## 0.15.2
 
 - Goblin auction houses now count their bigger cut.

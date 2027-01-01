@@ -938,7 +938,9 @@ function Scanner:CommitBrowseResults(results, opts)
         -- does not start the same capped sweep again on every visit.
         if ns.db and ns.Config.GetRealmKey then
             ns.db.lastCappedScanByRealm = ns.db.lastCappedScanByRealm or {}
-            ns.db.lastCappedScanByRealm[ns.Config:GetRealmKey()] = now
+            -- A goblin house's stamp sits apart (Config:GetPriceKey).
+            local key = ns.Config.GetPriceKey and ns.Config:GetPriceKey() or ns.Config:GetRealmKey()
+            ns.db.lastCappedScanByRealm[key] = now
         end
         ns.Print(L.Format("scan stopped at the %d page limit: %s items updated in %.1fs. Items on later pages were not reached, so this does not count as a full scan.",
             MAX_BROWSE_PAGES, Util.Comma(recorded), elapsed))
@@ -2173,8 +2175,20 @@ end
 -- Events
 --------------------------------------------------------------------------------
 
+--- The house open now, "home" or "neutral", as prices are kept by it. A
+--- scan remembers it (`scanHouse`), so rows kept as the house shuts go to
+--- the house they were read at (AUCTION_HOUSE_CLOSED).
+function Scanner:HouseNow()
+    local auctions = ns.Auctions
+    if not (auctions and auctions.CurrentHouse) then return "home" end
+    local ok, kind = pcall(auctions.CurrentHouse, auctions)
+    return ok and kind == "neutral" and "neutral" or "home"
+end
+
 function Scanner:AUCTION_HOUSE_SHOW()
     self.isAuctionHouseOpen = true
+    -- No scan of this visit yet: the last visit's house is not this one's.
+    self.scanHouse = nil
     -- A new visit: purchases are held to what the list says from now on.
     if ns.Prices.ForgetBeforeLook then ns.Prices:ForgetBeforeLook() end
     self.settledSearchDisplay = false
@@ -2232,7 +2246,12 @@ end
 function Scanner:AUCTION_HOUSE_CLOSED()
     self.isAuctionHouseOpen = false
     self.settledSearchDisplay = false
-    self:CancelScan()
+    -- Rows a scan read are kept as the house they were read at, a goblin
+    -- one too.
+    self.keepingHouse = self.scanHouse
+    local ok, err = pcall(self.CancelScan, self)
+    self.keepingHouse = nil
+    if not ok then geterrorhandler()(err) end
 end
 
 function Scanner:OnEnable()

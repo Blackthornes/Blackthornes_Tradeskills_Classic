@@ -1050,7 +1050,8 @@ end
 function AccountLink:PriceBatches(since, now)
     local prices = ns.Prices
     if not (prices and prices.GetTable and prices.IsCredible) then return {} end
-    local table_ = prices:GetTable()
+    -- Your side's prices only, even at a goblin auction house.
+    local table_ = prices.GetHomeTable and prices:GetHomeTable() or prices:GetTable()
     if type(table_) ~= "table" then return {} end
     now = now or time()
     local floor = math.max(tonumber(since) or 0, now - self.PRICES_USE_FOR)
