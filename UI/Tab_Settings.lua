@@ -3319,12 +3319,16 @@ end
 function UI:ClearPriceData()
     local realmKey = ns.Config:GetRealmKey()
     ns.db.prices[realmKey] = {}
+    if type(ns.db.neutralPrices) == "table" then ns.db.neutralPrices[realmKey] = nil end
     ns.db.lastFullScan = nil
     -- The page-limit stamp too: a big auction house only ever has that one,
     -- and left behind it went on saying "scanned 3h ago" over no prices.
     for _, field in ipairs({ "lastFullScanByRealm", "lastCappedScanByRealm",
                              "sweepSeenByRealm", "sweepRefusedByRealm" }) do
-        if ns.db[field] then ns.db[field][realmKey] = nil end
+        if ns.db[field] then
+            ns.db[field][realmKey] = nil
+            ns.db[field][realmKey .. "#neutral"] = nil
+        end
     end
     ns.Print(L["price data cleared for this realm"])
     if UI.RefreshActiveTab then UI:RefreshActiveTab() end

@@ -358,7 +358,7 @@ function RealmPrices:OnAnnounce(sender, body, channel, channelName, target)
 end
 
 local function TooFar(itemID, value)
-    local own = ns.Prices:GetTable()[itemID]
+    local own = (ns.Prices.GetHomeTable and ns.Prices:GetHomeTable() or ns.Prices:GetTable())[itemID]
     if type(own) ~= "table" or type(own.market) ~= "number" or ns.Prices:IsStale(itemID) then return false end
     return value > own.market * RealmPrices.FAR or value * RealmPrices.FAR < own.market
 end

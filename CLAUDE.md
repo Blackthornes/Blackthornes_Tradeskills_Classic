@@ -1906,7 +1906,16 @@ counts at both, else 15% while a goblin house is open
 (`Auctions:AtNeutralHouse`, read from the auctioneer's side at
 AUCTION_HOUSE_SHOW and cleared at AUCTION_HOUSE_CLOSED, with
 `Prices:Touch` so kept lists work out again). The setting is never
-written. Goblin houses keeping their own prices is not in Classic.
+written. Goblin houses keep their own prices (from Forever's `38b5ecd`
+and `e14d2dd`, 2027-01-01): while one is open, scans go to
+`neutralPrices[realmKey]` (never rename it) with their stamps under
+`realmKey.."#neutral"` (`Config:GetPriceTable`, `GetPriceKey`), and
+`Prices:ReadRecord` reads your side's record for an item the goblin house
+has no scan of; nothing is written there. Sharing, the price graph and the
+Stats tab stay on your side's prices (`Prices:GetHomeTable`). A scan cut
+short by closing the house keeps its rows in that house's table
+(`Scanner.scanHouse`, `keepingHouse`). Tested in
+`tools/test_neutralprices.lua`.
 Tested in `tools/test_goblincut.lua`.
 
 ## Key Bindings section

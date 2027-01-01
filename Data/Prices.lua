@@ -285,6 +285,43 @@ function Prices:GetTable()
     return ns.Config:GetPriceTable()
 end
 
+--- Your own side's prices, even while a goblin auction house is open (see
+--- Config:GetPriceTable). What sharing reads, so a goblin price never goes
+--- out as your side's.
+function Prices:GetHomeTable()
+    local config = ns.Config
+    if config and config.GetHomePriceTable then return config:GetHomePriceTable() end
+    return self:GetTable()
+end
+
+--- True while a goblin auction house is open and its prices are the ones in
+--- use.
+function Prices:AtNeutralHouse()
+    local config = ns.Config
+    return config and config.AtNeutralHouse and config:AtNeutralHouse() or false
+end
+
+--- An item's record to read: the goblin house's while one is open, else, or
+--- with no goblin scan of it yet, your side's. Never write to what this
+--- returns: at a goblin house it can be your side's record.
+function Prices:ReadRecord(itemID)
+    if itemID == nil then return nil end
+    local record = self:GetTable()[itemID]
+    if record == nil and self:AtNeutralHouse() then
+        record = self:GetHomeTable()[itemID]
+    end
+    return record
+end
+
+-- The key the scan stamps go under (Config:GetPriceKey): the realm key, kept
+-- apart for a goblin auction house.
+local function PriceKey()
+    local config = ns.Config
+    if not config then return nil end
+    if config.GetPriceKey then return config:GetPriceKey() end
+    return config.GetRealmKey and config:GetRealmKey() or nil
+end
+
 -- Which item each recent change was about, so a list can redo only the rows
 -- those items fill rather than rebuild itself for one price (the owner's
 -- smooth play rule). Keyed by the change's number: an item ID, or false for
@@ -440,14 +477,18 @@ function Prices:Record(itemID, marketValue, minBuyout, quantity, scannedAt, riva
         table.remove(history, 1)
     end
 
+    -- The graph and the Stats tab keep your side's house only: a goblin
+    -- house's readings stay in its own record.
+    local home = not Prices:AtNeutralHouse()
+
     -- The hour by hour graph keeps the cheapest posting, as buying sees it.
-    if ns.PriceHistory then
+    if home and ns.PriceHistory then
         ns.PriceHistory:Note(itemID, Prices.LowestListed(record), scannedAt)
         ns.PriceHistory:NoteListed(itemID, quantity, scannedAt)
     end
 
     -- The Stats tab's ninety days: the cheapest of each day, and its sales.
-    if ns.StatsLog then
+    if home and ns.StatsLog then
         local days = type(record.daily) == "table" and record.daily.days
         local count = type(days) == "table" and #days or 0
         local sold = count >= 2 and days[count - 1] == math.floor(scannedAt / 86400) and days[count] or nil
@@ -506,7 +547,7 @@ function Prices:RecordEmpty(itemID, scannedAt)
     end
 
     -- Sold out counts on the volume bars: none listed this hour.
-    if ns.PriceHistory then ns.PriceHistory:NoteListed(itemID, 0, scannedAt) end
+    if ns.PriceHistory and not Prices:AtNeutralHouse() then ns.PriceHistory:NoteListed(itemID, 0, scannedAt) end
 
     return record
 end
@@ -639,7 +680,7 @@ function Prices:GetLastFullScan()
     if not db then return nil end
     local byRealm = db.lastFullScanByRealm
     if not byRealm then return db.lastFullScan end
-    local key = ns.Config and ns.Config.GetRealmKey and ns.Config:GetRealmKey()
+    local key = PriceKey()
     return key and byRealm[key] or nil
 end
 
@@ -655,7 +696,7 @@ end
 function Prices:GetLastScan()
     local full = self:GetLastFullScan()
     local db = ns.db
-    local key = ns.Config and ns.Config.GetRealmKey and ns.Config:GetRealmKey()
+    local key = PriceKey()
     local capped = db and key and db.lastCappedScanByRealm and db.lastCappedScanByRealm[key]
     if capped and (not full or capped > full) then return capped, true end
     return full, false
@@ -664,7 +705,7 @@ function Prices:SetLastFullScan(at)
 
     local db = ns.db
     if not db then return end
-    local key = ns.Config and ns.Config.GetRealmKey and ns.Config:GetRealmKey()
+    local key = PriceKey()
     if key then
         db.lastFullScanByRealm = db.lastFullScanByRealm or {}
         db.lastFullScanByRealm[key] = at
@@ -725,7 +766,7 @@ function Prices:ClearMissingIfWhole(seen, startedAt, scannedAt)
     for _ in pairs(seen) do count = count + 1 end
 
     local db = ns.db or {}
-    local key = ns.Config and ns.Config.GetRealmKey and ns.Config:GetRealmKey() or "?"
+    local key = PriceKey() or "?"
     db.sweepSeenByRealm = db.sweepSeenByRealm or {}
     db.sweepRefusedByRealm = db.sweepRefusedByRealm or {}
 
@@ -761,7 +802,7 @@ function Prices:CommitScan(observations, scannedAt)
     local recorded = 0
     for itemID, listings in pairs(observations) do
         -- How many sell it, for the Stats tab; the names go no further.
-        if ns.StatsLog then pcall(ns.StatsLog.NoteSellers, ns.StatsLog, itemID, listings, scannedAt) end
+        if ns.StatsLog and not Prices:AtNeutralHouse() then pcall(ns.StatsLog.NoteSellers, ns.StatsLog, itemID, listings, scannedAt) end
 
         local marketValue, minBuyout, quantity, rivalMin, ownMin, ignoredLow, ladder =
             self:Summarise(listings, self:GetScanValue(itemID, "market"))
@@ -780,7 +821,7 @@ end
 --------------------------------------------------------------------------------
 
 function Prices:Get(itemID)
-    return self:GetTable()[itemID]
+    return self:ReadRecord(itemID)
 end
 
 --- The cheapest posting at the last look, yours included, leaving out a lone
@@ -807,7 +848,7 @@ end
 --- at all falls back to GetValue's "lowest", the best guess there is.
 -- @return copper or nil, and true when none are listed
 function Prices:ListedNow(itemID)
-    local record = itemID and self:GetTable()[itemID]
+    local record = itemID and self:ReadRecord(itemID)
     if type(record) ~= "table" then return self:GetValue(itemID, "lowest"), false end
 
     local lowest = Prices.LowestListed(record) or record.ignoredLow
@@ -819,7 +860,7 @@ end
 --- from the last look at the book), and in all as last scanned. Either is
 --- nil when it was not read.
 function Prices:ListedCounts(itemID, price)
-    local record = itemID and self:GetTable()[itemID]
+    local record = itemID and self:ReadRecord(itemID)
     if type(record) ~= "table" then return nil, nil end
     local total = tonumber(record.quantity)
     return Prices.CountAtOrBelow(record, price), total
@@ -926,7 +967,7 @@ function Prices:GetLinkedValue(itemID, which, scanned)
     local shared, sharedAt = link:PriceFor(itemID, which)
     if not shared then return nil end
     if scanned == nil then scanned = self:GetScanValue(itemID, which) end
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     local seen = type(record) == "table" and tonumber(record.seen) or 0
     if not scanned or (sharedAt or 0) > seen then return shared, sharedAt end
     return nil
@@ -966,7 +1007,7 @@ function Prices:GetValue(itemID, which)
     if not filled and guild and guild.IsOn and guild:IsOn() and (not scanned or self:IsStale(itemID)) then
         local shared, sharedAt = guild:GetValue(itemID, which)
         if shared then
-            local record = self:GetTable()[itemID]
+            local record = self:ReadRecord(itemID)
             local seen = type(record) == "table" and record.seen or 0
             if not scanned or (self:IsStale(itemID) and sharedAt > seen) then
                 scanned = shared
@@ -981,7 +1022,7 @@ function Prices:GetValue(itemID, which)
     if not filled and realm and realm.IsOn and realm:IsOn() and (not scanned or self:IsStale(itemID)) then
         local shared, sharedAt = realm:GetValue(itemID, which)
         if shared then
-            local record = self:GetTable()[itemID]
+            local record = self:ReadRecord(itemID)
             local seen = type(record) == "table" and record.seen or 0
             if not scanned or (self:IsStale(itemID) and sharedAt > seen) then
                 scanned = shared
@@ -1043,7 +1084,7 @@ end
 --- What the scans alone say an item is worth, leaving out any price the
 --- player set. Same `which` as GetValue.
 function Prices:GetScanValue(itemID, which)
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     if not record then return nil end
 
     if which == "min" then
@@ -1147,7 +1188,7 @@ end
 function Prices:GetSuffixValue(itemID, suffix, which)
     suffix = tonumber(suffix)
     if not (itemID and suffix and suffix ~= 0) then return nil end
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     local suffixes = type(record) == "table" and record.suffixes
     local entry = type(suffixes) == "table" and suffixes[suffix]
     if type(entry) ~= "table" then return nil end
@@ -1162,7 +1203,7 @@ end
 function Prices:GetSuffixEntry(itemID, suffix)
     suffix = tonumber(suffix)
     if not (itemID and suffix and suffix ~= 0) then return nil end
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     local suffixes = type(record) == "table" and record.suffixes
     local entry = type(suffixes) == "table" and suffixes[suffix]
     return type(entry) == "table" and entry or nil
@@ -1183,7 +1224,7 @@ end
 --- { { suffix, market, min, rival, seen, name } }.
 function Prices:SuffixRows(itemID)
     local rows = {}
-    local record = itemID and self:GetTable()[itemID]
+    local record = itemID and self:ReadRecord(itemID)
     local suffixes = type(record) == "table" and record.suffixes
     if type(suffixes) ~= "table" then return rows end
     local oldest = time() - Prices.SUFFIX_KEEP
@@ -1215,7 +1256,7 @@ function Prices:GetLinkValue(link, which)
         -- enough to undercut, nil when only yours were listed. Another
         -- suffix's rival is never this one's, so once the item keeps suffix
         -- prices the item's own rival does not stand in.
-        local record = self:GetTable()[itemID]
+        local record = self:ReadRecord(itemID)
         if type(record) == "table" and type(record.suffixes) == "table" then
             local entry = self:GetSuffixEntry(itemID, suffix)
             local fresh = ns.Config and ns.Config:Get("staleAfterSeconds") or (48 * 3600)
@@ -1249,7 +1290,7 @@ function Prices:GetSuffixRival(link)
     if not itemID then return nil, false end
     local suffix = Prices.SuffixOf(link)
     if not suffix then
-        local record = self:GetTable()[itemID]
+        local record = self:ReadRecord(itemID)
         local keeps = type(record) == "table" and type(record.suffixes) == "table" and next(record.suffixes) ~= nil
         local bonuses = Util.LinkBonuses and Util.LinkBonuses(link) or {}
         return nil, keeps and #bonuses > 0
@@ -1330,7 +1371,7 @@ function Prices:GetCostFor(itemID, count, skip, record)
     if mine and mode == "use" then return mine * count end
 
     local current = record == nil
-    record = record or self:GetTable()[itemID]
+    record = record or self:ReadRecord(itemID)
     local ladder = type(record) == "table" and record.ladder
     local stale = type(record) ~= "table" or not record.seen
         or time() - record.seen > (ns.Config:Get("staleAfterSeconds") or (48 * 3600))
@@ -1379,7 +1420,7 @@ end
 -- @param boughtSince function(seen) -> units bought since a scan at `seen`
 function Prices:CostBeforeLook(itemID, count, boughtSince)
     local kept = self.beforeLook[itemID]
-    local record = kept or self:GetTable()[itemID]
+    local record = kept or self:ReadRecord(itemID)
     local seen = type(record) == "table" and record.seen or nil
     local skip = (seen and boughtSince) and boughtSince(seen) or 0
     return self:GetCostFor(itemID, count, skip, kept or nil)
@@ -1387,14 +1428,14 @@ end
 
 --- True when your own auction is currently the cheapest listing.
 function Prices:HoldsLowest(itemID)
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     if not record or not record.ownMin then return false end
 
     return record.rivalMin == nil or record.ownMin < record.rivalMin
 end
 
 function Prices:GetAge(itemID)
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     if not record or not record.seen then return nil end
     return time() - record.seen
 end
@@ -1411,7 +1452,7 @@ end
 -- restocking. Restocking masks sales, so this systematically under-reports and
 -- is only ever presented as a confidence hint, never as a sale rate.
 function Prices:GetLiquidity(itemID)
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     if not record or not record.history or #record.history < 2 then
         return nil
     end
@@ -1491,7 +1532,7 @@ local function StockMovement(record)
 end
 
 function Prices:GetSalesPerDay(itemID)
-    local drops, average, days = StockMovement(self:GetTable()[itemID])
+    local drops, average, days = StockMovement(self:ReadRecord(itemID))
     if not drops then return nil end
     return Util.Clamp(drops / average / days, 0, 1)
 end
@@ -1501,7 +1542,7 @@ end
 -- that expire or are taken down count too, and a restock hides sales.
 -- @return nil when there is not enough time or stock to go on
 function Prices:GetUnitsSoldPerDay(itemID)
-    local drops, _, days = StockMovement(self:GetTable()[itemID])
+    local drops, _, days = StockMovement(self:ReadRecord(itemID))
     if not drops then return nil end
     return drops / days
 end
@@ -1566,7 +1607,7 @@ end
 --- house each day by your scans, or false for a day nothing scanned it.
 --- nil when the item has no daily record.
 function Prices:GetDailySales(itemID, now)
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     local daily = record and record.daily
     if type(daily) ~= "table" or type(daily.days) ~= "table" or #daily.days < 2 then return nil end
 
@@ -1640,7 +1681,7 @@ end
 --- nil when fewer than TREND_MIN_DAYS days in the period were scanned.
 -- @return fraction or nil, days scanned in the period
 function Prices:GetTrend(itemID, days, now)
-    local record = itemID and self:GetTable()[itemID]
+    local record = itemID and self:ReadRecord(itemID)
     if type(record) ~= "table" or type(record.market) ~= "number" or record.market <= 0 then return nil, 0 end
     local list = record.trend
     if type(list) ~= "table" then return nil, 0 end
@@ -1677,7 +1718,7 @@ end
 local WEAKNESS_THRESHOLD = 0.8
 
 function Prices:GetConfidence(itemID)
-    local record = self:GetTable()[itemID]
+    local record = self:ReadRecord(itemID)
     if not record then return 0, L["never seen"] end
 
     local scanScore = Util.Clamp((record.scans or 0) / 5, 0, 1)

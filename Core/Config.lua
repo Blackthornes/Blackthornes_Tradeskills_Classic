@@ -1616,11 +1616,49 @@ function Config:Set(key, value)
     if shared and ns.SharedChoices then ns.SharedChoices:Changed(shared, value) end
 end
 
-function Config:GetPriceTable()
+--- The prices from your own side's auction house on this realm. Sharing,
+--- trading prices with your other account and price codes always use these.
+function Config:GetHomePriceTable()
     local realmKey = self:GetRealmKey()
 
     local prices = ns.db.prices
     if not prices[realmKey] then
+        prices[realmKey] = {}
+    end
+    return prices[realmKey]
+end
+
+-- The goblin auction houses (Booty Bay, Gadgetzan, Everlook) keep their own
+-- listings, and their prices often sit far from your side's. The owner said
+-- build it (2027-01-01, from Forever's 38b5ecd), with no new words: a scan
+-- there writes to `neutralPrices[realm]` (never rename it), and while one is
+-- open Tradeskills reads its prices from there. An item with no goblin scan
+-- yet reads your side's price (Prices:Get, Prices:GetScanValue). Once the
+-- house closes, everything reads your side's prices again. What is already
+-- in `prices` stays as it is.
+
+--- True while the auction house open now is a goblin (neutral) one.
+function Config:AtNeutralHouse()
+    local auctions = ns.Auctions
+    return auctions and auctions.AtNeutralHouse and auctions:AtNeutralHouse() or false
+end
+
+--- The key the scan stamps go under: the realm key, with "#neutral" added
+--- while a goblin auction house is open, so a scan there never reads as a
+--- scan of your side's house.
+function Config:GetPriceKey()
+    local realmKey = self:GetRealmKey()
+    if self:AtNeutralHouse() then return realmKey .. "#neutral" end
+    return realmKey
+end
+
+function Config:GetPriceTable()
+    if not self:AtNeutralHouse() then return self:GetHomePriceTable() end
+
+    local realmKey = self:GetRealmKey()
+    ns.db.neutralPrices = type(ns.db.neutralPrices) == "table" and ns.db.neutralPrices or {}
+    local prices = ns.db.neutralPrices
+    if type(prices[realmKey]) ~= "table" then
         prices[realmKey] = {}
     end
     return prices[realmKey]
