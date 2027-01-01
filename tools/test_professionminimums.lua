@@ -22,7 +22,7 @@ ns.Print, ns.PrintRaw, ns.Debug, ns.Warn = function() end, function() end, funct
 ns.L = setmetatable({ Format = string.format }, { __index = function(_, key) return key end })
 time = time or os.time
 
-ns.Util = {
+ns.Util = { AuctionCut = function() return ns.Config and ns.Config.Get and ns.Config:Get("auctionCut") or 0.05 end,
     Count = function(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end,
     FormatMoney = function(c) return tostring(c) .. "c" end,
     RoundToSilver = function(p) return math.max(1, math.floor(p)) end,

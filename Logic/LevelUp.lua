@@ -154,7 +154,7 @@ function LevelUp:GetReturns(recipe, costDetail)
         if Disenchant and Disenchant.IsDisenchantable and Disenchant:IsDisenchantable(itemID) then
             local value = Disenchant:GetValue(itemID)
             if value and value > 0 then
-                local cut = ns.Config:Get("auctionCut") or 0.05
+                local cut = ns.Util.AuctionCut()
                 result.disenchant = math.floor(value * (1 - cut) * yield + 0.5)
             end
         end

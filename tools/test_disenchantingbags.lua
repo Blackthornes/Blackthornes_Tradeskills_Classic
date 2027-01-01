@@ -119,7 +119,7 @@ ns.Widgets.CreateScrollList = function(_, opts)
     return list
 end
 
-ns.Util = {
+ns.Util = { AuctionCut = function() return ns.Config and ns.Config.Get and ns.Config:Get("auctionCut") or 0.05 end,
     FormatMoney = function(copper) return tostring(copper or 0) end,
     FormatAge = function() return "1h" end,
     FormatAgeAgo = function() return "1h ago" end,

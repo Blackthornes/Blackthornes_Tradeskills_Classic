@@ -29,7 +29,7 @@ ns.Config = {
   GetRealmKey = function() return "Realm-A" end,
 }
 ns.db = {}
-ns.Util = {
+ns.Util = { AuctionCut = function() return ns.Config and ns.Config.Get and ns.Config:Get("auctionCut") or 0.05 end,
   FormatMoney = function(c) return tostring(c) .. "c" end,
   FormatAgeAgo = function(s) return tostring(s) .. "s ago" end,
   GetItemLabel = function(id) return "item" .. tostring(id) end,

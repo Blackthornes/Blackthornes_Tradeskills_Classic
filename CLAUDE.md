@@ -1897,6 +1897,18 @@ Sell the click also picks the row; on Buy the search hint leaves while the
 mouse is on the icon. No setting, nothing saved. Tested in
 `tools/test_iconpricehistory.lua`. Not yet seen in game.
 
+## The goblin auction house's cut
+
+From Forever's `579ea39` (2027-01-01): the goblin (neutral) auction houses
+keep 15% of a sale, your own side's 5%. `Util.AuctionCut(house)` is the one
+cut every profit sum asks: a cut typed in Settings (`auctionCut` not 0.05)
+counts at both, else 15% while a goblin house is open
+(`Auctions:AtNeutralHouse`, read from the auctioneer's side at
+AUCTION_HOUSE_SHOW and cleared at AUCTION_HOUSE_CLOSED, with
+`Prices:Touch` so kept lists work out again). The setting is never
+written. Goblin houses keeping their own prices is not in Classic.
+Tested in `tools/test_goblincut.lua`.
+
 ## Key Bindings section
 
 From Forever's `7802a05` (2026-12-19): the game's Key Bindings page titles

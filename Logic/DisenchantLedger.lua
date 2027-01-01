@@ -230,7 +230,8 @@ function DisenchantLedger.Since(period, now)
 end
 
 local function Cut()
-    local cut = ns.Config and ns.Config.Get and ns.Config:Get("auctionCut")
+    local cut = ns.Util and ns.Util.AuctionCut and ns.Util.AuctionCut()
+    if type(cut) ~= "number" then cut = ns.Config and ns.Config.Get and ns.Config:Get("auctionCut") end
     return type(cut) == "number" and cut or 0.05
 end
 DisenchantLedger.Cut = Cut

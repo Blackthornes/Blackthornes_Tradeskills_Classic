@@ -1650,7 +1650,7 @@ function PostPanel.ListNextTooltip(_, tooltip, wait)
     tooltip:AddLine(" ")
 
     local total = line.postTotal or (line.unitPrice * quantity)
-    local cut = ns.Config:Get("auctionCut") or 0.05
+    local cut = Util.AuctionCut()
     tooltip:AddDoubleLine(L["Total"], Money(total), 1, 1, 1, 1, 1, 1)
     tooltip:AddDoubleLine(L["You get after the cut"], Money(total * (1 - cut)), 1, 1, 1, 1, 1, 1)
     if line.deposit then

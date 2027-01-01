@@ -1132,7 +1132,7 @@ local function BuildKey()
         tostring(state.dealsOnly),
         tostring((DisenchantMinimums())),
         tostring(select(2, DisenchantMinimums())),
-        tostring(ns.Config:Get("auctionCut")),
+        tostring(Util.AuctionCut()),
         tostring(skill),
         tostring(ns.Scanner and ns.Scanner.isAuctionHouseOpen and true or false),
     }, "|")
