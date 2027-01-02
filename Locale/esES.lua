@@ -4369,3 +4369,6 @@ L["Gold dots on the minimap show the walk ahead."] = "Puntos dorados en el minim
 L["Lead Me to My Body:"] = "Llévame a mi cuerpo:"
 L["When you die, the arrow points to your body."] = "Cuando mueres, la flecha señala tu cuerpo."
 L["Take Me There"] = "Llévame"
+L["COOLDOWN"] = "REUTILIZACIÓN"
+L["No cooldowns saved yet. Open each character's professions once."] = "Aún no hay tiempos de reutilización guardados. Abre una vez las profesiones de cada personaje."
+L["TIME LEFT"] = "TIEMPO RESTANTE"

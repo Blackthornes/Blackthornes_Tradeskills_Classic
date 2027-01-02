@@ -4366,3 +4366,6 @@ L["Gold dots on the minimap show the walk ahead."] = "小地图上的金色圆�
 L["Lead Me to My Body:"] = "带我回到尸体："
 L["When you die, the arrow points to your body."] = "你死亡后，箭头指向你的尸体。"
 L["Take Me There"] = "带我去"
+L["COOLDOWN"] = "冷却"
+L["No cooldowns saved yet. Open each character's professions once."] = "还没有保存冷却。把每个角色的专业都打开一次。"
+L["TIME LEFT"] = "剩余时间"

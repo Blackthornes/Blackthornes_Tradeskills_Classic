@@ -52,14 +52,15 @@ local REALM_HERE, REALM_ALL = "\1here", "\1all"
 local state = { view = "characters", realm = REALM_HERE, show = "both", search = "", open = nil, folded = {} }
 local widgets = {}
 
--- The tab has two views: the characters themselves, and every character's
--- bank in one list (UI/BankView.lua).
+-- The tab has three views: the characters themselves, every character's bank
+-- in one list (UI/BankView.lua) and every craft cooldown (UI/CooldownsView.lua).
 -- How far the views sit below the top, for the tab strip over them.
 local VIEW_DROP = 10
 
 local VIEWS = {
     { key = "characters", text = L["CHARACTERS"] },
     { key = "bank",       text = L["BANK"] },
+    { key = "cooldowns",  text = L["COOLDOWNS"] },
 }
 
 -- Right to left, as every list lays them out; the name has the rest.
@@ -804,12 +805,14 @@ end
 local function Refresh()
     if state.view == "bank" then
         if ns.BankView then ns.BankView.Refresh() end
+    elseif state.view == "cooldowns" then
+        if ns.CooldownsView then ns.CooldownsView.Refresh() end
     else
         RefreshCharacters()
     end
 end
 
---- Show one of the two views and paint the switch to match.
+--- Show one of the views and paint the switch to match.
 local function ShowView(key)
     if not widgets.views then
         state.view = key
@@ -827,7 +830,7 @@ local function ShowView(key)
     Refresh()
 end
 
-ns.CharactersTab = { ShowView = ShowView }
+ns.CharactersTab = { ShowView = ShowView, ClassColor = ClassColor }
 
 --- CHARACTERS | BANK, as tabs along the top like Sales and Disenchanting
 --- (the owner said build it, 2026-10-29).
@@ -1048,6 +1051,7 @@ local function Build(container)
 
     BuildCharacters(views.characters)
     if ns.BankView then ns.BankView.Build(views.bank) end
+    if ns.CooldownsView then ns.CooldownsView.Build(views.cooldowns) end
 
     widgets.views = views
     widgets.switch = BuildSwitch(container)

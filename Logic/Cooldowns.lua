@@ -100,6 +100,12 @@ Cooldowns.seenVersion = 0
 
 local function Now() return time() end
 
+--- What is kept changed: lists that show it draw again.
+local function Moved()
+    Cooldowns.version = Cooldowns.version + 1
+    if ns.CooldownsView then ns.CooldownsView.Changed() end
+end
+
 local function IsOn()
     return ns.Config:Get("cooldownAlerts") ~= false
 end
@@ -248,7 +254,7 @@ local function Note(characterKey, id, fields, left, wait, sure)
         elseif not before or (sure and before > now) then
             entry.readyAt = now
         end
-        if entry.readyAt ~= before then Cooldowns.version = Cooldowns.version + 1 end
+        if entry.readyAt ~= before then Moved() end
     end
 end
 
@@ -327,7 +333,7 @@ function Cooldowns:Read()
         elseif store[key] and store[key][id] then
             -- Sold or thrown away: nothing left to wait for.
             store[key][id] = nil
-            Cooldowns.version = Cooldowns.version + 1
+            Moved()
         end
     end
     self:Schedule()

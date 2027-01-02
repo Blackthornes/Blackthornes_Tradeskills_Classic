@@ -4370,3 +4370,6 @@ L["Gold dots on the minimap show the walk ahead."] = "Золотые точки 
 L["Lead Me to My Body:"] = "Веди к моему телу:"
 L["When you die, the arrow points to your body."] = "Когда ты умираешь, стрелка указывает на твоё тело."
 L["Take Me There"] = "Веди меня"
+L["COOLDOWN"] = "ВОССТАНОВЛЕНИЕ"
+L["No cooldowns saved yet. Open each character's professions once."] = "Время восстановления пока не сохранено. Открой один раз профессии каждого персонажа."
+L["TIME LEFT"] = "ОСТАЛОСЬ"
