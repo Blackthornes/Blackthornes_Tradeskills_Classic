@@ -424,7 +424,7 @@ function Opener:OnEnable()
     end)
 
     -- Put back whatever was wanted while combat held it: this button now,
-    -- the rest of the tab (over a few frames where the window can). The one redraw at a fight's end
+    -- then the rest of the tab. The one redraw at a fight's end
     -- (UI/Disenchanter.lua leans on it): it and this one each worked the
     -- whole list out in the same frame (2026-12-30).
     ns.RegisterEvent(self, "PLAYER_REGEN_ENABLED", function()
@@ -432,11 +432,7 @@ function Opener:OnEnable()
         if wanted and wanted.anchor:IsVisible() then
             Opener:Arm(wanted.anchor, wanted.profession, wanted.recipeID)
         end
-        if ns.UI and ns.UI.RefreshActiveTabOverFrames then
-            ns.UI:RefreshActiveTabOverFrames()
-        elseif ns.UI and ns.UI.RefreshActiveTab then
-            ns.UI:RefreshActiveTab()
-        end
+        if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
     end)
 
     ns.RegisterEvent(self, "TRADE_SKILL_SHOW", function()
