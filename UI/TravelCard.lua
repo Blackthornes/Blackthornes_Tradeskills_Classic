@@ -246,7 +246,7 @@ function TravelCard:Update(state)
                 -- A step whose words wrap makes its row taller and moves
                 -- the rows under it down, never over them.
                 local inner = WIDTH - PADDING * 2
-                local statusWide = tonumber(select(2, pcall(row.status.GetStringWidth, row.status))) or 0
+                local statusWide = tonumber(select(2, pcall(row.status.GetStringWidth, row.status))) or 0 -- bug-pattern-ok: tonumber-many-values (select(2, pcall(...)) hands back one value)
                 local tall = 6 + TravelCard.Tall(row.title, "normal", inner - 10 - 8 - statusWide - 6)
                     + 2 + TravelCard.Tall(row.sub, "small", inner - 10 - 8) + 4
                 local height = math.max(ROW, tall)

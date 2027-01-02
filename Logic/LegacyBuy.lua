@@ -64,7 +64,7 @@ function LegacyBuy.Plan(listings, need, most, usual)
     for _, listing in ipairs(listings or {}) do
         local count, buyout = tonumber(listing.count), tonumber(listing.buyout)
         if count and count > 0 and buyout and buyout > 0 and not listing.own then
-            if usual and usual > 0 and buyout / count > usual * LegacyBuy.TOO_DEAR then
+            if usual and usual > 0 and buyout / count > usual * LegacyBuy.TOO_DEAR then  -- bug-pattern-ok: buyout-over-count (Era's auction list gives the stack's own count; gear lists 1)
                 plan.skipped = true
             else
                 pool[#pool + 1] = listing
@@ -76,7 +76,7 @@ function LegacyBuy.Plan(listings, need, most, usual)
 
     local function Finish(picked)
         table.sort(picked, function(a, b)
-            local ua, ub = a.buyout / a.count, b.buyout / b.count
+            local ua, ub = a.buyout / a.count, b.buyout / b.count  -- bug-pattern-ok: buyout-over-count (Era's auction list gives the stack's own count; gear lists 1)
             if ua ~= ub then return ua < ub end
             return a.count > b.count
         end)
@@ -405,7 +405,7 @@ function LegacyBuy:MakePlan(state)
         -- Only stacks at or under the price for one; the usual price has no say.
         listings, usual = {}, nil
         for _, listing in ipairs(state.listings) do
-            if listing.count > 0 and listing.buyout / listing.count <= state.maxEach then
+            if listing.count > 0 and listing.buyout / listing.count <= state.maxEach then  -- bug-pattern-ok: buyout-over-count (Era's auction list gives the stack's own count; gear lists 1)
                 listings[#listings + 1] = listing
             end
         end

@@ -31,6 +31,9 @@ jobs:
       - name: Logic tests
         run: python tools/runtests.py
 
+      - name: No bug we fixed before comes back
+        run: python tools/check_bug_patterns.py && python tools/test_check_bug_patterns.py
+
       - name: Translations (warns only, never fails)
         continue-on-error: true
         run: python tools/check_locale.py
