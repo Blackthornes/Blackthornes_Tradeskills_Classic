@@ -232,6 +232,23 @@ local slots = QA:Slots("disenchant")
 check("a locked slot is skipped, and no more than are marked",
     #slots == 2 and slots[1].slot == 1 and slots[2].slot == 3)
 
+-- Butler keeps one copy (an equipment set, a keep on this character): that
+-- one stays, the next goes. Bought back, every copy stays.
+ns.SisterKeeps = ns.SisterKeeps or {}
+local keepsCopy, picked = ns.SisterKeeps.KeepsCopy, ns.SisterKeeps.PickedInButler
+ns.SisterKeeps.KeepsCopy = function(_, itemID, bag, slot) return itemID == 2001 and slot == 1 end
+ns.SisterKeeps.PickedInButler = function() return false end
+itemID, bag, slot = QA:Next("disenchant")
+check("a copy Butler keeps is passed over", itemID == 2001 and slot == 3)
+check("and named for Disenchant Next", select(2, QA:SlotFor("disenchant", 2001)) == 3)
+ns.SisterKeeps.PickedInButler = function(_, id) return id == 2001 end
+check("every copy stays when it was bought back in Butler", QA:Next("disenchant") == nil)
+ns.SisterKeeps.KeepsCopy, ns.SisterKeeps.PickedInButler = keepsCopy, picked
+
+-- A crafted profession tool is kept to work with.
+recipes[5] = { outputItemID = 6218 }
+check("a runed enchanting rod gets no action", QA:Get({ recipeID = 5, quantity = 1 }) == nil)
+
 bags[4] = { id = 2002 }
 analyses[2] = { via = "disenchant", ways = { disenchant = { profit = 90, canDisenchant = true } } }
 QA:NoteMade({ recipeID = 2, quantity = 1 }, 2002, 1)

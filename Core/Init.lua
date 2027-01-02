@@ -29,7 +29,7 @@ end
 -- section changes this line too, and tools/check_release.py refuses a tag it
 -- does not match. Played straight from the repository there is no packager
 -- to fill in the TOC's version, so this is the one shown.
-ns.RELEASED_VERSION = "0.16.0"
+ns.RELEASED_VERSION = "0.17.0"
 
 -- The TOC carries @project-version@, which the release packager rewrites to
 -- the tag it is building, "v0.2.0" say. Running straight from the repository
@@ -61,6 +61,9 @@ ns.COLORS = {
     muted  = "ff7a8089",
     warn   = "ffe8c15a",
     text   = "ffe6e8ec",
+    -- The Disenchant Value line on item tooltips: the purple of Butler's
+    -- disenchant mark on the bags (2026-12-28).
+    disenchant = "ffbd85ff",
 }
 
 local PREFIX = "|c" .. ns.COLORS.accent .. "BTS|r "

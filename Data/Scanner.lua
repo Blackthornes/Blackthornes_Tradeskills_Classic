@@ -1109,7 +1109,7 @@ function Scanner:ReadReplicateResults(numItems, source)
                 or (quantity > 1 and quantity > (Util.GetMaxStackSize(itemID) or quantity)) then
                 commodities[itemID] = true
                 if quantity > 1 and buyoutPrice >= quantity then
-                    unitPrice = math.floor(buyoutPrice / quantity + 0.5)
+                    unitPrice = math.floor(buyoutPrice / quantity + 0.5)  -- bug-pattern-ok: buyout-over-count (only a commodity or a count past the stack size reaches here)
                 else
                     unitPrice = buyoutPrice
                 end

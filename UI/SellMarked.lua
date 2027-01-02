@@ -143,7 +143,9 @@ function SellMarked:Create()
         end
 
         local itemID, bag, slot, _, count = ns.QueueActions:Next("vendor")
-        if not itemID then
+        -- Kept in Butler since the button was named, say: the click sells
+        -- only what the button shows. PostClick names it again.
+        if not itemID or itemID ~= SellMarked.named then
             frame:SetAttribute("type", nil)
             return
         end
@@ -242,6 +244,7 @@ function SellMarked:Update()
 
     local room = self:Room()
     local itemID, _, _, _, count = ns.QueueActions:Next("vendor")
+    self.named = itemID
 
     local text
     if self.selling then

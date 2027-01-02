@@ -281,23 +281,15 @@ check("a link is read as its name", heard[3], "Woolen Bag")
 SaleAlarm:AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION("x", 3, "Woolen Bag")
 check("an outbid notice is not a sale", #heard, 3)
 
-print("\nhiding the line the notice prints")
-local printed = {}
-ChatFrame1 = { AddMessage = function(_, text) printed[#printed + 1] = text end }
-NUM_CHAT_WINDOWS = 1
-settings.hideSaleChat = nil
-check("nothing is wrapped while hiding is off", SaleAlarm:InstallChatHider(), false)
+print("\nthe game's chat windows are left alone")
+local add = function() end
+ChatFrame1 = { AddMessage = add }
 settings.hideSaleChat = true
-check("wrapped once hiding is on", SaleAlarm:InstallChatHider(), true)
-ChatFrame1:AddMessage("A buyer has been found for your auction of Woolen Bag.", 1, 1, 0)
-ChatFrame1:AddMessage("|cffffff00A buyer has been found for your auction of Woolen Bag.|r")
-check("the sold line, coloured or not, is kept out", #printed, 0)
-ChatFrame1:AddMessage("[2. Trade] anyone selling bags?")
-check("everything else still prints", #printed, 1)
+SaleAlarm:OnEnable()
+check("a chat window's AddMessage is never swapped", ChatFrame1.AddMessage == add, true)
+check("there is no chat hider to install", SaleAlarm.InstallChatHider, nil)
 settings.hideSaleChat = nil
-ChatFrame1:AddMessage("A buyer has been found for your auction of Woolen Bag.")
-check("turned off, the line prints again", #printed, 2)
-ChatFrame1, NUM_CHAT_WINDOWS = nil, nil
+ChatFrame1 = nil
 ChatFrame_AddMessageEventFilter, ns.Mail = nil, nil
 
 print("")

@@ -766,7 +766,8 @@ local function UpgradeForMe(itemID, link)
 end
 
 --- Made by a profession (any recipe, learned or not)? Crafted gear stays
---- with the player (the owner, 2026-10-11: "disenchantable, non-crafted").
+--- with the player (the owner, 2026-10-11: "disenchantable, non-crafted"),
+--- but for what the craft queue marked Disenchant (MarkedToBreak).
 local function Crafted(itemID)
     local book = ns.RecipeBook
     if not (book and book.IsCrafted) then return false end
@@ -774,13 +775,41 @@ local function Crafted(itemID)
     return ok and made == true
 end
 
+--- How many copies marked Disenchant are still owed to a character who
+--- queued them. An older mark does not say whose its copies are, so all
+--- that is owed counts.
+local function MarkedFor(itemID, toKey)
+    local owed = tonumber(QueueMail:GetOwed(toKey)[itemID]) or 0
+    local made = ns.QueueActions:MadeFor(itemID, "disenchant")
+    return made and math.min(owed, tonumber(made[toKey]) or 0) or owed
+end
+
+--- How many copies the craft queue marked Disenchant (Logic/QueueActions.lua)
+--- may go to the disenchanter: less those made for a character who queued
+--- them, which go to that character (GetDeliveries).
+function QueueMail:MarkedToBreak(itemID)
+    local actions = ns.QueueActions
+    local count = actions and actions.Marked and actions:Marked(itemID, "disenchant") or 0
+    if count <= 0 then return 0 end
+    local selfKey, queue = SelfKey(), ns.Queue
+    for toKey in pairs(self:GetOwedBy(selfKey)) do
+        if toKey ~= selfKey and not self:IsPlaying(toKey)
+            and (not (queue and queue.CanMail) or queue:CanMail(selfKey, toKey)) then
+            count = count - MarkedFor(itemID, toKey)
+        end
+    end
+    return math.max(0, count)
+end
+
 --- Does this item go to the disenchanter, by the rule above? Green up to the
 --- quality picked, can be disenchanted, does not bind when picked up, is not
---- made by a profession, and is no upgrade for the character carrying it. A soulbound copy is the
+--- made by a profession unless the craft queue marked it Disenchant, and is
+--- no upgrade for the character carrying it. A soulbound copy is the
 --- caller's to leave out. Blackthornes Butler asks it too (Butler:Advise's
 --- `disenchanter`), so both offer the same gear (the owner, 2026-10-11).
 -- @param quality the item's quality, read when nil
 -- @param link the carried copy's link, when known
+-- @return true or false, and for crafted gear how many copies may go
 function QueueMail:GoesToDisenchanter(itemID, quality, link)
     itemID = tonumber(itemID)
     if not itemID then return false end
@@ -793,8 +822,30 @@ function QueueMail:GoesToDisenchanter(itemID, quality, link)
     quality = tonumber(quality)
     if not quality or quality < GREEN or quality > self:GetDisenchantQuality() then return false end
     if Disenchant:IsDisenchantable(itemID) ~= true or Bound(itemID) then return false end
-    if Crafted(itemID) then return false end
-    return not UpgradeForMe(itemID, link)
+    local most
+    if Crafted(itemID) then
+        most = self:MarkedToBreak(itemID)
+        if most <= 0 then return false end
+    end
+    if UpgradeForMe(itemID, link) then return false end
+    return true, most
+end
+
+--- How many marked copies the mail lists: never one the player keeps, as
+--- Disenchant Next leaves it (QueueActions:List). The second return is the
+--- bag slots Fill must not take from, { ["bag:slot"] = true }, or nil.
+local function PastKeep(itemID, count)
+    local actions = ns.QueueActions
+    if actions:ButlerKeeps(itemID) then return 0 end
+    local copies = actions:Copies(itemID)
+    local skip
+    for _, copy in ipairs(copies) do
+        if copy.kept then
+            skip = skip or {}
+            skip[copy.bag .. ":" .. copy.slot] = true
+        end
+    end
+    return actions:PastKeep(count, copies), skip
 end
 
 --- What the bags hold for the disenchanter, as a delivery the panel can
@@ -810,7 +861,7 @@ function QueueMail:GetDisenchantDelivery()
     if not (C_Container and ns.Inventory and ns.Inventory.GetCarriedBags) then return nil end
 
     local best = self:GetDisenchantQuality()
-    local counts, order, qualities, refused = {}, {}, {}, {}
+    local counts, order, qualities, refused, limits, skips = {}, {}, {}, {}, {}, {}
 
     -- Read and copied inside a pcall: the client can hand out values that
     -- raise when compared.
@@ -831,9 +882,11 @@ function QueueMail:GetDisenchantDelivery()
                 and not refused[itemID] then
                 -- One copy an upgrade keeps them all: the mail is filled by
                 -- item, and could take that copy rather than another.
-                if not self:GoesToDisenchanter(itemID, quality, link) then
+                local goes, most = self:GoesToDisenchanter(itemID, quality, link)
+                if not goes then
                     refused[itemID] = true
                 else
+                    limits[itemID] = most
                     if not counts[itemID] then
                         order[#order + 1] = itemID
                         qualities[itemID] = quality
@@ -846,7 +899,10 @@ function QueueMail:GetDisenchantDelivery()
 
     local kept = {}
     for _, itemID in ipairs(order) do
-        if not refused[itemID] then kept[#kept + 1] = itemID end
+        if limits[itemID] and not refused[itemID] then
+            counts[itemID], skips[itemID] = PastKeep(itemID, math.min(counts[itemID], limits[itemID]))
+        end
+        if not refused[itemID] and counts[itemID] > 0 then kept[#kept + 1] = itemID end
     end
     order = kept
     if #order == 0 then return nil end
@@ -859,7 +915,8 @@ function QueueMail:GetDisenchantDelivery()
 
     local items = {}
     for _, itemID in ipairs(order) do
-        items[#items + 1] = { itemID = itemID, count = counts[itemID], quality = qualities[itemID] }
+        items[#items + 1] = { itemID = itemID, count = counts[itemID], quality = qualities[itemID],
+            skip = skips[itemID] }
     end
 
     return {
@@ -1066,6 +1123,20 @@ function QueueMail:PlanStacks(itemID, count, taken, link)
     return steps
 end
 
+--- The bag stacks to take for a whole delivery (PlanStacks for each item),
+--- none from a slot the item says to `skip`.
+function QueueMail:PlanDelivery(delivery)
+    local steps, taken = {}, {}
+    for _, item in ipairs(delivery.items or {}) do
+        for key in pairs(item.skip or {}) do taken[key] = true end
+        for _, step in ipairs(self:PlanStacks(item.itemID, item.count, taken, item.link)) do
+            step.itemID = item.itemID
+            steps[#steps + 1] = step
+        end
+    end
+    return steps
+end
+
 -- What sending one mail costs.
 QueueMail.POSTAGE = 30
 
@@ -1180,14 +1251,7 @@ function QueueMail:Fill(delivery, onDone)
     local _, alreadyIn = UsedSlots()
     local room = MaxAttachments() - alreadyIn
 
-    local steps, taken = {}, {}
-    for _, item in ipairs(delivery.items or {}) do
-        for _, step in ipairs(self:PlanStacks(item.itemID, item.count, taken, item.link)) do
-            step.itemID = item.itemID
-            steps[#steps + 1] = step
-        end
-    end
-
+    local steps = self:PlanDelivery(delivery)
     local leftOver = math.max(0, #steps - room)
     while #steps > room do steps[#steps] = nil end
 
@@ -1509,20 +1573,50 @@ local function ReadAttachments()
     return items
 end
 
+--- Is this the disenchanter, as typed on the mail?
+local function IsDisenchanter(name, toKey)
+    local chosen = QueueMail:GetDisenchanter()
+    if not chosen then return false end
+    if name:lower() == chosen:lower() then return true end
+    return toKey ~= nil and QueueMail:FindCharacter(chosen) == toKey
+end
+
+--- What each Disenchant mark will be once these items are gone, or nil.
+--- The marks go with the mail, so an unmarked copy left behind is not sent:
+--- all of them to the disenchanter, and to anyone else those made for them.
+local function MarksLeft(items, toKey, toBreak)
+    local actions = ns.QueueActions
+    if not (actions and actions.Marked) then return nil end
+    local sent, left = {}, {}
+    for _, item in ipairs(items) do sent[item.itemID] = (sent[item.itemID] or 0) + item.count end
+    for itemID, count in pairs(sent) do
+        local marked = actions:Marked(itemID, "disenchant")
+        if not toBreak then
+            count = math.min(count, toKey and MarkedFor(itemID, toKey) or 0)
+        end
+        if marked > 0 and count > 0 then left[itemID] = math.max(0, marked - count) end
+    end
+    return left
+end
+
 --- SendMail was called. What it carries is written down once the game says
 --- it went (MAIL_SEND_SUCCESS); a failed send is forgotten.
 function QueueMail:OnSendMail(recipient)
     local ok, copied = pcall(function() return recipient .. "" end)
     local toKey = ok and self:FindCharacter(copied) or nil
-    if not toKey then
-        self.pending = nil
-        return
-    end
+    self.pending = nil
+    local toBreak = ok and IsDisenchanter(copied, toKey)
+    if not toKey and not toBreak then return end
     -- Read as the mail goes. Should the game have emptied the page first,
     -- the last reading taken while it was being filled stands in.
     local items = ReadAttachments()
     if #items == 0 and self.lastAttachments then items = self.lastAttachments end
-    self.pending = { to = toKey, items = items }
+    self.pending = { to = toKey, items = items, marks = MarksLeft(items, toKey, toBreak) }
+end
+
+--- The mail was not sent.
+function QueueMail:OnMailFailed()
+    self.pending = nil
 end
 
 function QueueMail:OnSendSuccess()
@@ -1530,8 +1624,16 @@ function QueueMail:OnSendSuccess()
     self.pending = nil
     if not pending or #pending.items == 0 then return end
 
-    self:NoteSent(pending.to, pending.items)
     self.lastAttachments = nil
+    for itemID, left in pairs(pending.marks or {}) do ns.QueueActions:CutMark(itemID, left) end
+    if not pending.to then return end
+
+    for _, item in ipairs(pending.items) do
+        if ns.QueueActions and ns.QueueActions.MadeWent then
+            ns.QueueActions:MadeWent(item.itemID, pending.to, item.count)
+        end
+    end
+    self:NoteSent(pending.to, pending.items)
     if ns.QueueMailPanel and ns.QueueMailPanel.OnSent then ns.QueueMailPanel:OnSent(pending.to) end
     if ns.Queue then
         ns.Queue:RebuildDependencies()
@@ -1549,7 +1651,7 @@ function QueueMail:OnEnable()
     end
 
     ns.RegisterEvent(self, "MAIL_SEND_SUCCESS", function() QueueMail:OnSendSuccess() end)
-    ns.RegisterEvent(self, "MAIL_FAILED", function() QueueMail.pending = nil end)
+    ns.RegisterEvent(self, "MAIL_FAILED", function() QueueMail:OnMailFailed() end)
 
     -- What is attached, each time it changes, for OnSendMail.
     ns.RegisterEvent(self, "MAIL_SEND_INFO_UPDATE", function()

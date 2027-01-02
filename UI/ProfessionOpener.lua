@@ -423,8 +423,15 @@ function Opener:OnEnable()
         SetAnchorMouse(Opener.anchor, true)
     end)
 
-    -- Put back whatever was wanted while combat held it.
+    -- Put back whatever was wanted while combat held it: this button now,
+    -- then the rest of the tab. The one redraw at a fight's end
+    -- (UI/Disenchanter.lua leans on it): it and this one each worked the
+    -- whole list out in the same frame (2026-12-30).
     ns.RegisterEvent(self, "PLAYER_REGEN_ENABLED", function()
+        local wanted = Opener.wanted
+        if wanted and wanted.anchor:IsVisible() then
+            Opener:Arm(wanted.anchor, wanted.profession, wanted.recipeID)
+        end
         if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
     end)
 

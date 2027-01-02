@@ -42,10 +42,13 @@
 --   disenchanter   the disenchanter typed in Settings (full name) when this
 --                  item is gear the Mail page sends there: green up to the
 --                  quality picked, can be disenchanted, does not bind when
---                  picked up, not crafted, no upgrade for the character playing
+--                  picked up, not crafted unless the craft queue marked it
+--                  Disenchant, no upgrade for the character playing
 --                  (QueueMail:GoesToDisenchanter, 2026-10-11). nil with no
 --                  disenchanter typed. A soulbound copy is Butler's to leave
 --                  out.
+--   disenchanterCount  for crafted gear, how many copies the craft queue
+--                  marked Disenchant; the rest stay. nil for other gear.
 --   need           how many the character playing's own queued crafts still
 --                  use from its bags (what they use, less what it makes and
 --                  what is in its bank), as the Mail panel works it out.
@@ -790,11 +793,14 @@ local function Bought(itemID)
     return count > 0 and count or nil
 end
 
---- The disenchanter typed in Settings, when the Mail page sends it this item.
+--- The disenchanter typed in Settings, when the Mail page sends it this item,
+--- and how many copies when not all of them go (crafted gear the queue
+--- marked Disenchant).
 local function Disenchanter(itemID, kept, quality)
     local chosen, mail = kept.chosen, ns.QueueMail
     if not (chosen and mail and mail.GoesToDisenchanter) then return nil end
-    if mail:GoesToDisenchanter(itemID, quality) then return chosen.name end
+    local goes, most = mail:GoesToDisenchanter(itemID, quality)
+    if goes then return chosen.name, most end
     return nil
 end
 
@@ -811,6 +817,7 @@ local function Answer(itemID, link)
     local quality = Quality(itemID)
     local disenchant, canDisenchant, enchanter = Breaking(itemID, kept, quality)
     local mail = kept.mail[itemID]
+    local disenchanter, disenchanterCount = Disenchanter(itemID, kept, quality)
 
     local auction = Auction(itemID, quality, link)
     return {
@@ -821,7 +828,8 @@ local function Answer(itemID, link)
         disenchant = disenchant,
         canDisenchant = canDisenchant,
         enchanter = enchanter,
-        disenchanter = Disenchanter(itemID, kept, quality),
+        disenchanter = disenchanter,
+        disenchanterCount = disenchanterCount,
         need = kept.need[itemID],
         mailTo = mail and mail.name or nil,
         mailCount = mail and mail.count or nil,

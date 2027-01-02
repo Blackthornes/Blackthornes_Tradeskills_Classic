@@ -196,6 +196,7 @@ UI\SalesBought.lua
 UI\Tab_Sales.lua
 UI\Tab_Stats.lua
 UI\BankView.lua
+UI\CooldownsView.lua
 UI\Tab_Characters.lua
 UI\Tab_Settings.lua
 

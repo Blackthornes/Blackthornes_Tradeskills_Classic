@@ -4,6 +4,13 @@ Versions follow [semantic versioning](https://semver.org): the middle number
 moves for new behaviour, the last for fixes alone. The newest version goes at
 the top; a release is refused if its version has no section here.
 
+## 0.17.0
+
+- The Characters tab has a Cooldowns page with every character's craft cooldowns.
+- Road to 300 can stop at the skill a cooldown craft needs.
+- Crafts you mark Disenchant can go in the mail to your disenchanter.
+- Various bug fixes.
+
 ## 0.16.0
 
 - Goblin auction houses keep their own prices.

@@ -509,6 +509,46 @@ check("225 once picked", Road.StopAt(), 225)
 settings.roadStopAt = 17
 check("anything else reads as 300", Road.StopAt(), 300)
 settings.roadStopAt = nil
+-- The skill a cooldown craft needs, a pick of its own for each profession
+-- (2026-12-26).
+do
+  local TAILOR, ALCHEMY, LEATHER, SMITH = 197, 171, 165, 164
+  local savedBook, savedSet = ns.RecipeBook, ns.Config.Set
+  local needs = { [18560] = 230, [17187] = 275 }
+  ns.RecipeBook = { GetSkill = function(_, id) return needs[id] end }
+  ns.Config.Set = function(_, key, value) settings[key] = value end
+  check("Mooncloth's stop", (Road.CooldownStop(TAILOR)), 230)
+  check("Arcanite's stop", (Road.CooldownStop(ALCHEMY)), 275)
+  check("the Salt Shaker's stop", (Road.CooldownStop(LEATHER)), 250)
+  check("no stop on another profession", Road.CooldownStop(SMITH), nil)
+  check("nor with no profession", Road.CooldownStop(nil), nil)
+  check("off to start", Road.StopAt(TAILOR), 300)
+  settings.roadStopAt = 225
+  check("the account's pick holds until then", Road.StopAt(TAILOR), 225)
+  Road.SetStop(TAILOR, 230)
+  check("picked on Tailoring", Road.StopAt(TAILOR), 230)
+  check("Alchemy keeps its stop", Road.StopAt(ALCHEMY), 225)
+  check("Leatherworking keeps its stop", Road.StopAt(LEATHER), 225)
+  check("Blacksmithing keeps its stop", Road.StopAt(SMITH), 225)
+  check("the account's pick is left alone", settings.roadStopAt, 225)
+  Road.SetStop(ALCHEMY, 275)
+  Road.SetStop(ALCHEMY, 150)
+  check("150 takes Alchemy's own pick off", Road.StopAt(ALCHEMY), 150)
+  check("and leaves Tailoring's on", Road.StopAt(TAILOR), 230)
+  Road.SetStop(SMITH, 300)
+  check("a pick on Blacksmithing leaves Tailoring's on", Road.StopAt(TAILOR), 230)
+  check("the road walks to it", Road.StopFor(210, Road.StopAt(TAILOR)), 230)
+  check("once reached it goes on to 300", Road.StopFor(230, Road.StopAt(TAILOR)), 300)
+  needs[18560] = 225
+  check("a skill off the 225 to 300 stretch has no stop", Road.CooldownStop(TAILOR), nil)
+  check("and the account's pick holds", Road.StopAt(TAILOR), 300)
+  needs[18560] = nil
+  check("nor has a skill nobody knows", Road.CooldownStop(TAILOR), nil)
+  ns.RecipeBook = { GetSkill = function() error("broken") end }
+  check("a broken read is no stop", Road.CooldownStop(TAILOR), nil)
+  ns.RecipeBook, ns.Config.Set = savedBook, savedSet
+  settings.roadStopAt, settings.roadStopTailoring, settings.roadStopAlchemy = nil, nil, nil
+end
 check("a stop ahead is kept", Road.StopFor(100, 150), 150)
 check("a stop passed goes on to the next", Road.StopFor(212, 150), 225)
 check("at 300 it stays 300", Road.StopFor(300, 225), 300)
@@ -541,6 +581,11 @@ for _, step in ipairs(to225.steps) do
 end
 check("Expert on the way to 225", trained, true)
 check("the default walks to 300", StopPlan(nil, 100, 150).stop, 300)
+local to230 = StopPlan(230, 210, 300)
+last = 0
+for _, step in ipairs(to230.steps) do if not step.done then last = math.max(last, step.to or 0) end end
+check("a cooldown stop ends the road", last, 230)
+check("and is kept on the plan", to230.stop, 230)
 
 print("\nQueue To adds the same recipe's steps together")
 -- A player's report (2026-11-23): two steps of one recipe, 3 and 14,

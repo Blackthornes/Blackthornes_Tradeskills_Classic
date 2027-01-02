@@ -3,7 +3,7 @@
 Where this Classic Era copy stands against Forever Tradeskills
 (`Blackthornes/Blackthornes_Tradeskills`). Forever is only ever read from here.
 
-Last Forever commit copied over: `799f9f1` (Forever main, 2026-12-25).
+Last Forever commit copied over: `741a541` (Forever main, 2027-01-02; only the ideas below).
 The first copy was made from `94517cf` (Forever main, the merge of its
 PR #964, 2026-10-24). This copy was made from it with its history on
 2026-10-24.
@@ -298,3 +298,21 @@ brings Forever commits over updates the line above to the newest one it took.
   `Scanner.scanHouse`, `keepingHouse`). Forever's replicate snapshot parts
   of `e14d2dd` are left out, since Era scans through `Data/LegacyScan.lua`.
   Not taken: `dc68b72` (built on Forever's newer auction house).
+- Idea check 2027-01-02 (built with no input, as the owner set it):
+  `74ad234` (the bug check; Hide Sale Messages now uses the chat filter
+  alone, as Forever does, since swapping a chat window's AddMessage
+  tainted chat), `72684f0`, `079801e`, `cbbf74f`, `9ff1d84` (Sell Marked
+  and Disenchant Next leave every copy Butler keeps, and tools; by hand),
+  `f93095d`, `0f82f3b`, `4e4375d` (crafts marked Disenchant go to the
+  disenchanter, alts' crafts kept out), `a0aecad` (Road to 300's cooldown
+  stop), `4bbc140` (the Cooldowns page; an Era test of its own),
+  `741a541` (Disenchant Value in purple) and `d858d5a` (one redraw when a
+  fight ends). Not taken: `8760fa8` and `b0bb470` (number keeps, which Era
+  doesn't have yet), `e6f2733`, `814e9bf`, `10c058d` (fixes to Forever's
+  newer cooldown and writ code), `19f8047`, `0c4932d` (tools out of the
+  bank need tool data from Era's own game tables), `b1cb981`, `d1dfd3a`,
+  `14afc9b`, `c69c576` (a Sell row per random suffix) and `9fcc423`,
+  `eb756d0`, `91d55df`, `0970cf0` (List This Many), both built on
+  Forever's newer posting code, `e1dc4a9`, `f996617` (Forever's newer
+  Profit pane), `e11b89b` (Forever's newer queue costing), `708a257`
+  (Forever data).

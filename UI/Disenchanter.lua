@@ -189,10 +189,22 @@ function Disenchanter:CreateOverlay()
             return
         end
 
-        local bag, slot = Disenchanter:FindSlot(wanted)
+        -- The Queue tab's Disenchant Next says which copy may go; the first
+        -- one in the bags can be a copy Butler keeps.
+        local aimed = Disenchanter.anchor
+        local bag, slot
+        local find = aimed and rawget(aimed, "findSlot")
+        if type(find) == "function" then
+            bag, slot = find(wanted)
+        else
+            bag, slot = Disenchanter:FindSlot(wanted)
+        end
 
         if not bag then
             button:SetAttribute("type", nil)
+            -- Disenchant Next names its next item instead: this one can still
+            -- be in the bags, kept.
+            if type(find) == "function" then return end
             ns.Print(L["that item is no longer in your bags, so nothing was disenchanted"])
             return
         end
@@ -337,13 +349,10 @@ function Disenchanter:OnEnable()
     ns.RegisterEvent(self, "PLAYER_REGEN_ENABLED", function()
         local anchor, itemID = Disenchanter.anchor, Disenchanter.itemID
 
-        -- A refresh during combat disarms the button and forgets the item, so
-        -- the tab is redrawn to set it up again from the selection.
-        if not itemID then
-            if ns.UI and ns.UI.RefreshActiveTab then ns.UI:RefreshActiveTab() end
-            return
-        end
-        if not anchor or not anchor:IsVisible() then return end
+        -- A refresh during combat disarms the button and forgets the item.
+        -- The tab's redraw as the fight ends (UI/ProfessionOpener.lua) sets
+        -- it up again from the selection.
+        if not itemID or not anchor or not anchor:IsVisible() then return end
 
         local bag, slot = Disenchanter:FindSlot(itemID)
         if bag and slot then Disenchanter:Arm(anchor, itemID, bag, slot) end

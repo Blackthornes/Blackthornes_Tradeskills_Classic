@@ -62,7 +62,7 @@ local function UpdateStackRow(row, entry)
         Theme.SetRowName(row.name, text)
     end
     local each = Util.FormatMoney(Util.UnitPriceFromStack(state and state.itemID, entry.buyout, entry.count)
-        or math.floor(entry.buyout / entry.count))
+        or math.floor(entry.buyout / entry.count))  -- bug-pattern-ok: buyout-over-count (Era's auction list gives the stack's own count; gear lists 1)
     row.right:SetText(Util.FormatMoney(entry.buyout) .. "  |c" .. ns.COLORS.muted
         .. "(" .. L.Format("%s each", each) .. ")|r")
 end

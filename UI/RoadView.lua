@@ -284,6 +284,14 @@ end
 -- Build
 --------------------------------------------------------------------------------
 
+-- A stop's plain and gold button, both in the one place.
+local function PlacePair(pair, right, gap)
+    for _, button in pairs({ pair.off, pair.on }) do
+        button:ClearAllPoints()
+        button:SetPoint("RIGHT", right, "LEFT", gap, 0)
+    end
+end
+
 function RoadView:Build(view)
     local toolbar = CreateFrame("Frame", nil, view)
     toolbar:SetPoint("TOPLEFT", 8, -8)
@@ -322,20 +330,27 @@ function RoadView:Build(view)
     widgets.stops = {}
     local right = widgets.pickByLabel
     local stops = ns.RoadPlan and ns.RoadPlan.STOPS or { 150, 225, 300 }
-    for index = #stops, 1, -1 do
-        local stop = stops[index]
+    local function StopPair(text, onClick)
         local pair = {}
         for _, primary in ipairs({ false, true }) do
-            local button = Widgets.CreateButton(toolbar, tostring(stop), function()
-                RoadView:SetStopAt(stop)
-            end, { width = 38, height = 20, primary = primary })
-            button:SetPoint("RIGHT", right, "LEFT", index == #stops and -16 or -4, 0)
+            local button = Widgets.CreateButton(toolbar, text, onClick,
+                { width = 38, height = 20, primary = primary })
             pair[primary and "on" or "off"] = button
         end
         pair.on:Hide()
+        return pair
+    end
+    for index = #stops, 1, -1 do
+        local stop = stops[index]
+        local pair = StopPair(tostring(stop), function() RoadView:SetStopAt(stop) end)
+        PlacePair(pair, right, index == #stops and -16 or -4)
         widgets.stops[stop] = pair
         right = pair.off
     end
+    -- The skill a cooldown craft needs (2026-12-26), between 225 and 300 on
+    -- the professions that have one; ShowStops names and places it.
+    widgets.cooldownStop = StopPair("", function() RoadView:SetStopAt(widgets.cooldownStop.stop) end)
+    PlacePair(widgets.cooldownStop, widgets.stops[300].off, -4)
     widgets.stopLabel = Theme.CreateLabel(toolbar, "small", "text", "RIGHT")
     widgets.stopLabel:SetPoint("RIGHT", right, "LEFT", -6, 0)
     widgets.stopLabel:SetText(L["Stop At:"])
@@ -474,8 +489,8 @@ function RoadView:Refresh()
     widgets.pickBy:SetShown(not fishing)
     widgets.pickByLabel:SetShown(not fishing)
     widgets.queueAll:SetShown(not fishing)
-    RoadView:ShowStops(not fishing and ns.RoadPlan.StopFor(profession.skill, ns.RoadPlan.StopAt()) or nil,
-        profession.skill)
+    RoadView:ShowStops(not fishing and ns.RoadPlan.StopFor(profession.skill,
+        ns.RoadPlan.StopAt(profession.line)) or nil, profession.skill, profession.line)
 
     local plan = ns.RoadPlan:Get(profession, function()
         if widgets.list and widgets.list:IsVisible() then RoadView:Refresh() end
@@ -555,21 +570,38 @@ end
 
 --- Stop At's buttons: the stop the road walks to in gold, a stop the skill
 --- has passed greyed out. nil hides them (fishing, no profession).
-function RoadView:ShowStops(stop, skill)
+-- @param line  the Classic skill line, for its cooldown stop
+function RoadView:ShowStops(stop, skill, line)
     if not widgets.stops then return end
     widgets.stopLabel:SetShown(stop ~= nil)
-    for value, pair in pairs(widgets.stops) do
+    local function Show(pair, value)
         local picked = stop ~= nil and value == stop
         pair.on:SetShown(picked)
-        pair.off:SetShown(stop ~= nil and not picked)
-        if pair.off.SetEnabledState then pair.off:SetEnabledState((skill or 0) < value) end
+        pair.off:SetShown(stop ~= nil and value ~= nil and not picked)
+        if value and pair.off.SetEnabledState then pair.off:SetEnabledState((skill or 0) < value) end
     end
+    for value, pair in pairs(widgets.stops) do Show(pair, value) end
+
+    local extra = widgets.cooldownStop
+    local value, row
+    if stop then value, row = ns.RoadPlan.CooldownStop(line) end
+    extra.stop = value
+    if value then
+        for _, button in pairs({ extra.off, extra.on }) do
+            button:SetText(tostring(value))
+            button.tooltipText = row.tip
+        end
+    end
+    Show(extra, value)
+    PlacePair(widgets.stops[225], (value and extra or widgets.stops[300]).off, -4)
 end
 
 --- Stop At: save the choice and work the road out again.
 function RoadView:SetStopAt(value)
     value = tonumber(value)
-    if ns.Config then ns.Config:Set("roadStopAt", value) end
+    if not value then return end
+    local profession = Picked()
+    ns.RoadPlan.SetStop(profession and profession.line, value)
     if self.built then self:Refresh() end
 end
 
