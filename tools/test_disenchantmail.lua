@@ -162,6 +162,119 @@ check("a recipe book that raises sends it", QueueMail:GoesToDisenchanter(GREEN_B
 ns.RecipeBook = nil
 
 print("")
+print("crafted and marked Disenchant in the queue")
+
+-- A craft queued on Disenchant never got its Send button at the mailbox (a
+-- player's report, 2026-12-30). The real QueueActions keeps the marks.
+ns.RecipeBook = { IsCrafted = function(_, itemID) return itemID == GREEN_BOOTS or itemID == BLUE_SWORD end }
+ns.Util.HasFunction = function(name) return name:find("^C_Container") ~= nil end
+ns.Inventory.GetBagCount = function(_, itemID)
+    local held = 0
+    for _, item in pairs(bags) do if item.itemID == itemID then held = held + item.stackCount end end
+    return held
+end
+C_Container.GetContainerItemID = function(_, slot) return bags[slot] and bags[slot].itemID end
+assert(loadfile(lfs_cwd .. "/Logic/QueueActions.lua"))("Blackthornes_TS", ns)
+local Actions = ns.QueueActions
+local function Craft(itemID, count, action)
+    ns.Recipes = { GetAny = function() return { outputItemID = itemID } end }
+    ns.Profit = { Analyse = function() return { ways = { disenchant = {}, vendor = {} } } end }
+    Actions:NoteMade({ recipeID = 1, action = action }, itemID, count)
+end
+local function Boots(count)
+    Reset()
+    ns.db.queueMarks = nil
+    bags = {}
+    for i = 1, count do bags[i] = Item(GREEN_BOOTS, 2) end
+end
+
+Boots(1)
+check("no mark: it stays", QueueMail:GetDisenchantDelivery(), nil)
+Craft(GREEN_BOOTS, 1, "vendor")
+check("marked Vendor: it stays", QueueMail:GetDisenchantDelivery(), nil)
+Craft(GREEN_BOOTS, 1, "disenchant")
+check("marked Disenchant: on the mail", Count(QueueMail:GetDisenchantDelivery(), GREEN_BOOTS), 1)
+local goes, most = QueueMail:GoesToDisenchanter(GREEN_BOOTS, 2)
+check("and Butler is told so", goes, true)
+check("and how many", most, 1)
+
+Boots(3)
+Craft(GREEN_BOOTS, 2, "disenchant")
+check("two of three marked: two go", Count(QueueMail:GetDisenchantDelivery(), GREEN_BOOTS), 2)
+bags[4] = Item(GREEN_BAND, 2)
+check("found gear goes beside them, uncounted", Count(QueueMail:GetDisenchantDelivery(), GREEN_BAND), 1)
+check("with no number for Butler", select(2, QueueMail:GoesToDisenchanter(GREEN_BAND, 2)), nil)
+
+-- The mail takes its marks along, so the copy left behind stays.
+local attached = {}
+ATTACHMENTS_MAX_SEND = 12
+GetSendMailItem = function(slot)
+    local item = attached[slot]
+    if item then return "x", item, 1, 1 end
+end
+ns.Queue = nil
+local function Send(to, count)
+    attached = {}
+    for i = 1, count do attached[i] = GREEN_BOOTS end
+    QueueMail:OnSendMail(to)
+    for _ = 1, count do table.remove(bags, 1) end
+end
+Boots(4)
+Craft(GREEN_BOOTS, 3, "disenchant")
+Send("dusty", 2)
+Actions:Settle()
+QueueMail:OnSendSuccess()
+check("two of three marked went: one more goes", Count(QueueMail:GetDisenchantDelivery(), GREEN_BOOTS), 1)
+Send("Dusty", 1)
+QueueMail:OnSendSuccess()
+check("all marked went: the plain copy stays", QueueMail:GetDisenchantDelivery(), nil)
+
+-- A disenchanter on another account is no character of yours.
+Boots(2)
+settings.disenchanterName = "Shardy-OtherRealm"
+Craft(GREEN_BOOTS, 1, "disenchant")
+Send("Shardy-OtherRealm", 1)
+QueueMail:OnSendSuccess()
+check("the same for one on another account", QueueMail:GetDisenchantDelivery(), nil)
+
+Boots(2)
+Craft(GREEN_BOOTS, 1, "disenchant")
+Send("Dusty", 1)
+QueueMail:OnMailFailed()
+bags[2] = Item(GREEN_BOOTS, 2)
+check("a mail that failed keeps its mark", Count(QueueMail:GetDisenchantDelivery(), GREEN_BOOTS), 1)
+
+-- Made for an alt who queued it: it goes to them as their craft.
+Boots(2)
+Craft(GREEN_BOOTS, 2, "disenchant")
+QueueMail:NoteMadeFor("Player-DUSTY", GREEN_BOOTS, 1)
+check("one is owed to an alt: only the other goes", Count(QueueMail:GetDisenchantDelivery(), GREEN_BOOTS), 1)
+ns.db.queueMail = nil
+
+-- What the player keeps stays, as Disenchant Next leaves it.
+Boots(2)
+Craft(GREEN_BOOTS, 2, "disenchant")
+ns.SisterKeeps = { NumberHeld = function() return 0 end,
+    KeepsCopy = function(_, _, _, slot) return slot == 1 end }
+local delivery2 = QueueMail:GetDisenchantDelivery()
+check("Butler keeps one copy: one goes", Count(delivery2, GREEN_BOOTS), 1)
+local steps = QueueMail:PlanDelivery(delivery2)
+check("and it is taken from the other slot", #steps == 1 and steps[1].slot, 2)
+ns.SisterKeeps = nil
+upgrades[GREEN_BOOTS] = true
+check("an upgrade for you still stays", QueueMail:GetDisenchantDelivery(), nil)
+
+Boots(0)
+bags[1] = Item(BLUE_SWORD, 3)
+Craft(BLUE_SWORD, 1, "disenchant")
+check("a marked blue stays while only greens are mailed", QueueMail:GetDisenchantDelivery(), nil)
+settings.disenchanterQuality = 4
+check("and goes once blues are", Count(QueueMail:GetDisenchantDelivery(), BLUE_SWORD), 1)
+
+ns.RecipeBook, ns.db.queueMarks, ns.QueueActions, ns.Recipes, ns.Profit = nil, nil, nil, nil, nil
+GetSendMailItem, ATTACHMENTS_MAX_SEND = nil, nil
+
+print("")
 print("who it goes to")
 
 Reset()

@@ -8,6 +8,8 @@
 -- `queueMarks[characterKey][itemID] = { action, count }`. The Queue tab's
 -- Disenchant next button and the vendor's Sell marked button only ever touch
 -- marked items, so nothing the player looted, bought or wears is offered.
+-- The Mail page sends the disenchanter crafted gear marked Disenchant, and no
+-- other crafted gear (QueueMail:MarkedToBreak).
 --
 -- A mark never grows past what is carried. Whenever the bags change, each
 -- mark is cut down to the number of that item left in the bags, so items that
@@ -259,6 +261,23 @@ function QueueActions:Settle()
     end
 
     if changed then Changed() end
+end
+
+--- How many of an item are marked with this action.
+function QueueActions:Marked(itemID, action)
+    local marks = self:GetMarks(false)
+    local mark = marks and marks[itemID]
+    if type(mark) ~= "table" or mark.action ~= action or self.TOOLS[itemID] then return 0 end
+    return tonumber(mark.count) or 0
+end
+
+--- Cut a mark down to `left`: the rest went in the mail.
+function QueueActions:CutMark(itemID, left)
+    local marks = self:GetMarks(false)
+    local mark = marks and marks[itemID]
+    if type(mark) ~= "table" or (tonumber(mark.count) or 0) <= left then return end
+    if left > 0 then mark.count = left else marks[itemID] = nil end
+    Changed()
 end
 
 --- An item's quality, or nil when the client has not said.
