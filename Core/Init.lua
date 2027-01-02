@@ -61,6 +61,9 @@ ns.COLORS = {
     muted  = "ff7a8089",
     warn   = "ffe8c15a",
     text   = "ffe6e8ec",
+    -- The Disenchant Value line on item tooltips: the purple of Butler's
+    -- disenchant mark on the bags (2026-12-28).
+    disenchant = "ffbd85ff",
 }
 
 local PREFIX = "|c" .. ns.COLORS.accent .. "BTS|r "

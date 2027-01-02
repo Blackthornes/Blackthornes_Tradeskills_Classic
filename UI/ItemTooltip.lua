@@ -909,7 +909,8 @@ function ItemTooltip:DisenchantLine(itemID)
     local text = Util.FormatMoney(value, { short = true })
     if partial then text = L.Format("%s or more", text) end
 
-    return { L["Disenchant value"], text }
+    -- Purple, name and amount, so it stands out from the other prices.
+    return { L["Disenchant value"], text, color = "disenchant", labelColor = "disenchant" }
 end
 
 --- What the item can break into, the chance of each and what one is
@@ -1039,12 +1040,13 @@ local function Component(hex, first)
     return (tonumber(hex:sub(first, first + 1), 16) or 255) / 255
 end
 
---- Put one `{ label, value, muted }` line on a tooltip.
+--- Put one `{ label, value, muted }` line on a tooltip. `color` tints the
+--- value and `labelColor` the label, both keys in ns.COLORS.
 local function WriteLine(tooltip, line)
     local add = Field(tooltip, "AddDoubleLine")
     if type(add) ~= "function" then return end
 
-    local labelColor = ns.COLORS.accent
+    local labelColor = (line.labelColor and ns.COLORS[line.labelColor]) or ns.COLORS.accent
     local valueColor = (line.color and ns.COLORS[line.color])
         or (line[3] and ns.COLORS[STALE_COLOR]) or ns.COLORS.text
 

@@ -23,6 +23,7 @@ ns.COLORS = {
   accent = "ffc8a44d",
   muted  = "ff7a8089",
   text   = "ffe6e8ec",
+  disenchant = "ffbd85ff",
 }
 
 ns.Print = function() end
@@ -499,6 +500,16 @@ do
   ns.settings.staleAfterSeconds = nil
   check("not linked: back to not scanned yet", ItemTooltip:LinesFor(RUNECLOTH, nil)[1][2], "not scanned yet")
   time = realTime
+end
+
+-- Disenchant Value stands out in purple, name and amount (2026-12-28).
+do
+  local disenchant = ns.Disenchant
+  ns.Disenchant = { GetValue = function() return 150, false end }
+  local line = ItemTooltip:DisenchantLine(2589)
+  check("disenchant value's amount is purple", line and line.color, "disenchant")
+  check("and its name", line and line.labelColor, "disenchant")
+  ns.Disenchant = disenchant
 end
 
 print("test_itemtooltip: ok")
