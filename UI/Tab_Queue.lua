@@ -1352,6 +1352,12 @@ local function Build(container)
     deNext.onSecureClick = function(itemID)
         if ns.QueueActions then ns.QueueActions:NoteDisenchantClick(itemID) end
     end
+    deNext.findSlot = function(itemID)
+        local bag, slot = ns.QueueActions:SlotFor("disenchant", itemID)
+        -- Kept in Butler since the button was named: name the next one.
+        if not bag then C_Timer.After(0, UpdateDisenchantNext) end
+        return bag, slot
+    end
     deNext:Hide()
     widgets.deNext = deNext
 

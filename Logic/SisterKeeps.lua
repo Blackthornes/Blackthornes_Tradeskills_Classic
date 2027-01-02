@@ -274,6 +274,25 @@ local function KeepHereHold(itemID, count)
     return keep, L.Format("Keeping %d on this character", keep)
 end
 
+--- Did the player keep every copy of this item in Butler by buying it
+--- back? Its Always lists are QueueActions:ButlerKeeps's.
+function SisterKeeps:PickedInButler(itemID)
+    if Ask("BlackthornesButler", "Verdicts", "KeptForNow", itemID) == true then return true end
+    return Ask("BlackthornesButler", "Learning", "Get", itemID) == "keep"
+        and Ask("BlackthornesButler", "Verdicts", "RuleOn", "buyback") ~= false
+end
+
+--- Does Butler keep the copy in this bag slot? One question for every kind
+--- of keep, so a new one in Butler is left alone here too. An older Butler
+--- can't say, so every copy of an item its equipment sets need waits. Sell
+--- Marked and Disenchant Next ask (QueueActions:Copies).
+function SisterKeeps:KeepsCopy(itemID, bag, slot)
+    local keeps = Ask("BlackthornesButler", "Verdicts", "KeepsCopy", itemID, bag, slot)
+    if type(keeps) == "boolean" then return keeps end
+    return Ask("BlackthornesButler", "Verdicts", "InSet", itemID) ~= nil
+        and SisterKeeps.SetCopiesInBags(itemID) > 0
+end
+
 --- What Butler itself says to keep, and how many. Asked whether or not
 --- "Keep What Other Addons Need" is ticked: these are the player's own
 --- picks in Butler, and the Sell list should never offer what Butler

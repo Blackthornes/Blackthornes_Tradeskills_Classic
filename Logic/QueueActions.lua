@@ -35,6 +35,15 @@ QueueActions.LONG = {
     vendor = L["Sell to a vendor"],
 }
 
+-- Crafted tools the player keeps to work with, never something to sell: the
+-- runed enchanting rods (Copper, Silver, Golden, Truesilver, Arcanite), then
+-- Arclight Spanner, Gyromatic Micro-Adjustor, Philosophers' Stone and Salt
+-- Shaker.
+QueueActions.TOOLS = {
+    [6218] = true, [6339] = true, [11130] = true, [11145] = true, [16207] = true,
+    [6219] = true, [10498] = true, [9149] = true, [15846] = true,
+}
+
 -- Greens and below. A blue or purple is never disenchanted or sold from here.
 QueueActions.MAX_QUALITY = 2
 
@@ -51,12 +60,14 @@ local function OutputOf(entry)
     return recipe and recipe.outputItemID or nil
 end
 
---- Is the item on one of Butler's own lists that keep it: Always keep,
---- Always bank, or Always mail to another character? Read only, in a
---- pcall, and false without Butler.
+--- Does the player keep every copy of this item in Butler: on its Always
+--- keep, Always bank or Always mail (to another character) list, or bought
+--- back? Read only, in a pcall, and false without Butler.
 function QueueActions:ButlerKeeps(itemID)
     local butler = rawget(_G, "BlackthornesButler")
     local verdicts = type(butler) == "table" and butler.Verdicts
+    local keeps = ns.SisterKeeps
+    if keeps ~= nil and keeps.PickedInButler ~= nil and keeps:PickedInButler(itemID) then return true end
     if type(verdicts) ~= "table" or type(verdicts.Choice) ~= "function" then return false end
     local ok, choice, mailTo = pcall(verdicts.Choice, verdicts, itemID)
     if not ok then return false end
@@ -72,10 +83,12 @@ end
 
 
 --- Does this queue row get an action? Only crafts the player queued that
---- make an item: a sub-craft is used up in another craft, and an enchant
---- makes nothing to sell.
+--- make an item: a sub-craft is used up in another craft, an enchant
+--- makes nothing to sell, and a profession tool is kept.
 function QueueActions:Applies(entry)
-    return entry ~= nil and not entry.isDependency and OutputOf(entry) ~= nil
+    if entry == nil or entry.isDependency then return false end
+    local itemID = OutputOf(entry)
+    return itemID ~= nil and not self.TOOLS[itemID]
 end
 
 local function Disenchantable(itemID)
@@ -223,7 +236,8 @@ function QueueActions:Unmark(itemID)
     end
 end
 
---- Cut every mark down to what the bags hold now.
+--- Cut every mark down to what the bags hold now. A tool's mark, saved by
+--- an older version, goes.
 function QueueActions:Settle()
     local marks = self:GetMarks(false)
     if not marks then return end
@@ -235,7 +249,7 @@ function QueueActions:Settle()
         local held = ns.Inventory:GetBagCount(itemID)
         local count = type(mark) == "table" and tonumber(mark.count) or nil
 
-        if not count or held <= 0 then
+        if not count or held <= 0 or self.TOOLS[itemID] then
             marks[itemID] = nil
             changed = true
         elseif count > held then
@@ -276,8 +290,51 @@ local function SlotInfo(bag, slot)
     return count, info.isLocked == true
 end
 
+--- The carried copies of an item that may be used, in bag order: { bag,
+--- slot, count, kept }, and how many they are. Locked ones are on their way
+--- out, so they are left out. `kept` is Butler keeping that copy
+--- (SisterKeeps:KeepsCopy).
+function QueueActions:Copies(itemID)
+    local copies, carried = {}, 0
+    if not Util.HasFunction("C_Container.GetContainerItemID") then return copies, carried end
+    local keeps = ns.SisterKeeps
+    for _, bag in ipairs(ns.Inventory:GetCarriedBags()) do
+        local gotSlots, slots = pcall(C_Container.GetContainerNumSlots, bag)
+        if gotSlots and type(slots) == "number" then
+            for slot = 1, slots do
+                local ok, id = pcall(C_Container.GetContainerItemID, bag, slot)
+                if ok and id == itemID then
+                    local count, locked = SlotInfo(bag, slot)
+                    if count and not locked then
+                        copies[#copies + 1] = { bag = bag, slot = slot, count = count,
+                            kept = keeps ~= nil and keeps.KeepsCopy ~= nil and keeps:KeepsCopy(itemID, bag, slot) }
+                        carried = carried + count
+                    end
+                end
+            end
+        end
+    end
+    return copies, carried
+end
+
+--- How many of `marked` copies may go: not in a slot Butler keeps. 0 when
+--- no whole stack fits in that: a stack is never sold for part of it.
+function QueueActions:PastKeep(marked, copies)
+    local free = 0
+    for _, copy in ipairs(copies) do
+        if not copy.kept then free = free + copy.count end
+    end
+    local past = math.min(marked, free)
+    for _, copy in ipairs(copies) do
+        if not copy.kept and copy.count <= past then return past end
+    end
+    return 0
+end
+
 --- Marked items with this action that the buttons may act on, in item order.
--- @return list of { itemID, count }, total count
+--- One Butler keeps (ButlerKeeps) is never offered, to sell or disenchant,
+--- nor is a profession tool, nor a copy Butler keeps (PastKeep).
+-- @return list of { itemID, count, copies }, total count
 function QueueActions:List(action)
     local marks = self:GetMarks(false)
     local list, total = {}, 0
@@ -285,9 +342,14 @@ function QueueActions:List(action)
 
     for itemID, mark in pairs(marks) do
         local count = type(mark) == "table" and tonumber(mark.count) or 0
-        if mark.action == action and count > 0 and self:SafeQuality(itemID) then
-            list[#list + 1] = { itemID = itemID, count = count }
-            total = total + count
+        if mark.action == action and count > 0 and not self.TOOLS[itemID]
+            and self:SafeQuality(itemID) and not self:ButlerKeeps(itemID) then
+            local copies = self:Copies(itemID)
+            count = self:PastKeep(count, copies)
+            if count > 0 then
+                list[#list + 1] = { itemID = itemID, count = count, copies = copies }
+                total = total + count
+            end
         end
     end
 
@@ -302,35 +364,16 @@ end
 function QueueActions:Slots(action, limit)
     local list, total = self:List(action)
     local found = {}
-    if #list == 0 or not Util.HasFunction("C_Container.GetContainerItemID") then return found, total end
-
-    local wanted = {}
     for _, item in ipairs(list) do
-        if action ~= "disenchant" or Disenchantable(item.itemID) then
-            wanted[item.itemID] = item.count
-        end
-    end
-
-    for _, item in ipairs(list) do
-        for _, bag in ipairs(ns.Inventory:GetCarriedBags()) do
-            local gotSlots, slots = pcall(C_Container.GetContainerNumSlots, bag)
-            if gotSlots and type(slots) == "number" then
-                for slot = 1, slots do
-                    if limit and #found >= limit then return found, total end
-                    local left = wanted[item.itemID]
-                    local ok, id = pcall(C_Container.GetContainerItemID, bag, slot)
-                    if left and left > 0 and ok and id == item.itemID then
-                        local count, locked = SlotInfo(bag, slot)
-                        if count and not locked and count <= left then
-                            found[#found + 1] = { itemID = id, bag = bag, slot = slot, count = count }
-                            wanted[id] = left - count
-                        end
-                    end
-                end
+        local left = (action ~= "disenchant" or Disenchantable(item.itemID)) and item.count or 0
+        for _, copy in ipairs(item.copies) do
+            if limit and #found >= limit then return found, total end
+            if not copy.kept and copy.count <= left then
+                found[#found + 1] = { itemID = item.itemID, bag = copy.bag, slot = copy.slot, count = copy.count }
+                left = left - copy.count
             end
         end
     end
-
     return found, total
 end
 
@@ -341,6 +384,14 @@ function QueueActions:Next(action)
     local first = found[1]
     if first then return first.itemID, first.bag, first.slot, total, first.count end
     return nil, nil, nil, total
+end
+
+--- The first bag slot of this marked item that may be acted on, or nil.
+function QueueActions:SlotFor(action, itemID)
+    for _, found in ipairs((self:Slots(action))) do
+        if found.itemID == itemID then return found.bag, found.slot end
+    end
+    return nil
 end
 
 --- One marked item was used up by the player's click (cast or sold).
