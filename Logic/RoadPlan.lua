@@ -28,7 +28,8 @@
 -- some back can win. Kept account wide in `roadPickBy` (never rename it).
 -- Since 2026-11-26 also "fewest" (fewest materials a point) and "noah" (no
 -- auction house), and Stop At (`roadStopAt`): the road ends at 150, 225 or
--- 300. Skips are kept per character (`roadSkippedBy`).
+-- 300, or at the skill a cooldown craft needs (COOLDOWN_STOPS, a pick of its
+-- own for each profession). Skips are kept per character (`roadSkippedBy`).
 
 local _, ns = ...
 local L = ns.L or setmetatable({ Format = string.format }, { __index = function(_, key) return key end })
@@ -848,13 +849,61 @@ end
 --- road ends, 150, 225 or 300. Kept account wide in `roadStopAt` (never
 --- rename it); 300, the whole road, unless picked.
 RoadPlan.STOPS = { 150, 225, 300 }
-function RoadPlan.StopAt()
+
+--- One more stop on three professions (2026-12-26): the skill a craft with
+--- a cooldown needs, by Classic skill line. The skill is the recipe's own
+--- (RecipeBook:GetSkill), or `skill` for the Salt Shaker, an item whose
+--- tooltip asks for Leatherworking 250. `setting` is the profession's own
+--- pick, account wide and off to start (never rename one).
+RoadPlan.COOLDOWN_STOPS = {
+    [197] = { recipeID = 18560, setting = "roadStopTailoring",
+        tip = L["Stop at the skill Mooncloth needs."] },
+    [171] = { recipeID = 17187, setting = "roadStopAlchemy",
+        tip = L["Stop at the skill Arcanite needs."] },
+    [165] = { skill = 250, setting = "roadStopLeatherworking",
+        tip = L["Stop at the skill the Salt Shaker needs."] },
+}
+
+--- A profession's cooldown stop: its skill and its COOLDOWN_STOPS row, or
+--- nil. Its button sits between 225 and 300, so any other skill gets none.
+function RoadPlan.CooldownStop(line)
+    local row = RoadPlan.COOLDOWN_STOPS[line]
+    if not row then return nil end
+    local skill = row.skill
+    if not skill and ns.RecipeBook and ns.RecipeBook.GetSkill then
+        local ok, value = pcall(ns.RecipeBook.GetSkill, ns.RecipeBook, row.recipeID)
+        skill = ok and tonumber(value) or nil
+    end
+    if not (skill and skill > 225 and skill < RoadPlan.TARGET) then return nil end
+    return skill, row
+end
+
+--- The stop picked for a profession: its cooldown stop while that is
+--- picked, else the account's 150, 225 or 300.
+-- @param line  the Classic skill line, or nil for the account's pick
+function RoadPlan.StopAt(line)
+    local skill, row = RoadPlan.CooldownStop(line)
+    if skill then
+        local read, picked = pcall(function() return ns.Config and ns.Config:Get(row.setting) end)
+        if read and picked == true then return skill end
+    end
     local ok, value = pcall(function() return ns.Config and ns.Config:Get("roadStopAt") end)
     value = ok and tonumber(value) or nil
     for _, stop in ipairs(RoadPlan.STOPS) do
         if value == stop then return stop end
     end
     return RoadPlan.TARGET
+end
+
+--- Save a stop picked on a profession's road. The cooldown stop is that
+--- profession's alone; 150, 225 and 300 are for every road, and take the
+--- profession's own pick off.
+function RoadPlan.SetStop(line, value)
+    if not ns.Config then return end
+    local skill, row = RoadPlan.CooldownStop(line)
+    local cooldown = skill ~= nil and value == skill
+    if row then ns.Config:Set(row.setting, cooldown) end
+    if not cooldown then ns.Config:Set("roadStopAt", value) end
 end
 
 --- The stop the road walks to from a skill: a stop at or below the skill
@@ -1310,7 +1359,7 @@ local function Key(profession, level)
         tostring(ns.Prices and ns.Prices.scanCount or 0),
         tostring(ns.Queue and ns.Queue.version or 0),
         RoadPlan.PickBy(),
-        tostring(RoadPlan.StopAt()),
+        tostring(RoadPlan.StopAt(profession.line)),
         tostring(Me and Me() or ""),
         tostring(RoadPlan.skipVersion),
         tostring(ns.TrainerRecipes and ns.TrainerRecipes.version or 0),
@@ -1346,7 +1395,7 @@ function RoadPlan:Get(profession, onReady)
         local plan = self:Plan({
             line = profession.line, skill = profession.skill, max = profession.max,
             level = level, candidates = candidates, pickBy = RoadPlan.PickBy(),
-            stop = RoadPlan.StopAt(),
+            stop = RoadPlan.StopAt(profession.line),
         })
         plan.professionName = profession.name
         kept[profession.line] = { key = key, plan = plan }

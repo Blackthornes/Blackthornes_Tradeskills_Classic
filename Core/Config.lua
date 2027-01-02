@@ -471,6 +471,12 @@ local DEFAULTS = {
         -- Road to 300's "Stop At:" (2026-11-26): 150, 225 or 300, where the
         -- road ends. Never rename it.
         roadStopAt = 300,
+        -- Stop At's pick for the skill a cooldown craft needs, one for each
+        -- profession (2026-12-26): Mooncloth, Arcanite and the Salt Shaker.
+        -- On, that road ends there and not at roadStopAt. Never rename them.
+        roadStopTailoring = false,
+        roadStopAlchemy = false,
+        roadStopLeatherworking = false,
 
         -- Keep the game's "A buyer has been found for your auction" lines out
         -- of chat. The sale still goes into the Sales tab (Data/Mail.lua's
