@@ -23,6 +23,15 @@ tell a friend: no hype, no questions to the reader, no exclamation marks
 outside the thanks line, no dashes as punctuation, no "now you can". The
 tool prints a note for a shipped line that reads like an advert.
 
+## 0.17.0
+
+- The Characters tab has a Cooldowns page with every character's craft cooldowns.
+- Road to 300 can stop at the skill a cooldown craft needs.
+- Crafts you mark Disenchant can go in the mail to your disenchanter.
+
+Fixes and changes:
+- Various bug fixes.
+
 ## 0.16.0
 
 - Goblin auction houses keep their own prices.
