@@ -16,6 +16,11 @@
 -- went to the bank, the mail or the auction house take their marks with them,
 -- and a copy picked up later is not marked.
 --
+-- A craft made for another character who queued it is counted apart too,
+-- `mark.made = { [characterKey] = count }`: it goes to them, not to the
+-- disenchanter (QueueMail:MarkedToBreak). A mark saved by an older version
+-- has no `made`.
+--
 -- Blue and better items are never offered, whatever they are marked. Nothing
 -- here casts, sells or moves an item: that is the player's own click on a
 -- secure button (UI/Disenchanter.lua, UI/SellMarked.lua).
@@ -223,7 +228,11 @@ function QueueActions:NoteMade(entry, itemID, count)
     if mark and mark.action == action then
         mark.count = (tonumber(mark.count) or 0) + count
     else
-        marks[itemID] = { action = action, count = count }
+        mark = { action = action, count = count, made = {} }
+        marks[itemID] = mark
+    end
+    if entry.owner and entry.owner ~= SelfKey() and type(mark.made) == "table" then
+        mark.made[entry.owner] = (tonumber(mark.made[entry.owner]) or 0) + count
     end
 
     Changed()
@@ -269,6 +278,23 @@ function QueueActions:Marked(itemID, action)
     local mark = marks and marks[itemID]
     if type(mark) ~= "table" or mark.action ~= action or self.TOOLS[itemID] then return 0 end
     return tonumber(mark.count) or 0
+end
+
+--- The copies marked with this action that were made for other characters:
+--- { [characterKey] = count }, or nil for a mark that does not say. Read only.
+function QueueActions:MadeFor(itemID, action)
+    if self:Marked(itemID, action) <= 0 then return {} end
+    local made = self:GetMarks(false)[itemID].made
+    return type(made) == "table" and made or nil
+end
+
+--- `count` copies made for a character went to it.
+function QueueActions:MadeWent(itemID, toKey, count)
+    local marks = self:GetMarks(false)
+    local mark = marks and marks[itemID]
+    if type(mark) ~= "table" or type(mark.made) ~= "table" then return end
+    local left = (tonumber(mark.made[toKey]) or 0) - count
+    mark.made[toKey] = left > 0 and left or nil
 end
 
 --- Cut a mark down to `left`: the rest went in the mail.

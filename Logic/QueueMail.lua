@@ -775,6 +775,15 @@ local function Crafted(itemID)
     return ok and made == true
 end
 
+--- How many copies marked Disenchant are still owed to a character who
+--- queued them. An older mark does not say whose its copies are, so all
+--- that is owed counts.
+local function MarkedFor(itemID, toKey)
+    local owed = tonumber(QueueMail:GetOwed(toKey)[itemID]) or 0
+    local made = ns.QueueActions:MadeFor(itemID, "disenchant")
+    return made and math.min(owed, tonumber(made[toKey]) or 0) or owed
+end
+
 --- How many copies the craft queue marked Disenchant (Logic/QueueActions.lua)
 --- may go to the disenchanter: less those made for a character who queued
 --- them, which go to that character (GetDeliveries).
@@ -783,10 +792,10 @@ function QueueMail:MarkedToBreak(itemID)
     local count = actions and actions.Marked and actions:Marked(itemID, "disenchant") or 0
     if count <= 0 then return 0 end
     local selfKey, queue = SelfKey(), ns.Queue
-    for toKey, items in pairs(self:GetOwedBy(selfKey)) do
+    for toKey in pairs(self:GetOwedBy(selfKey)) do
         if toKey ~= selfKey and not self:IsPlaying(toKey)
             and (not (queue and queue.CanMail) or queue:CanMail(selfKey, toKey)) then
-            count = count - (tonumber(items[itemID]) or 0)
+            count = count - MarkedFor(itemID, toKey)
         end
     end
     return math.max(0, count)
@@ -1573,14 +1582,19 @@ local function IsDisenchanter(name, toKey)
 end
 
 --- What each Disenchant mark will be once these items are gone, or nil.
---- The marks go with the mail, so an unmarked copy left behind is not sent.
-local function MarksLeft(items)
+--- The marks go with the mail, so an unmarked copy left behind is not sent:
+--- all of them to the disenchanter, and to anyone else those made for them.
+local function MarksLeft(items, toKey, toBreak)
     local actions = ns.QueueActions
     if not (actions and actions.Marked) then return nil end
-    local left = {}
-    for _, item in ipairs(items) do
-        local count = left[item.itemID] or actions:Marked(item.itemID, "disenchant")
-        if count > 0 then left[item.itemID] = math.max(0, count - item.count) end
+    local sent, left = {}, {}
+    for _, item in ipairs(items) do sent[item.itemID] = (sent[item.itemID] or 0) + item.count end
+    for itemID, count in pairs(sent) do
+        local marked = actions:Marked(itemID, "disenchant")
+        if not toBreak then
+            count = math.min(count, toKey and MarkedFor(itemID, toKey) or 0)
+        end
+        if marked > 0 and count > 0 then left[itemID] = math.max(0, marked - count) end
     end
     return left
 end
@@ -1597,7 +1611,7 @@ function QueueMail:OnSendMail(recipient)
     -- the last reading taken while it was being filled stands in.
     local items = ReadAttachments()
     if #items == 0 and self.lastAttachments then items = self.lastAttachments end
-    self.pending = { to = toKey, items = items, marks = toBreak and MarksLeft(items) or nil }
+    self.pending = { to = toKey, items = items, marks = MarksLeft(items, toKey, toBreak) }
 end
 
 --- The mail was not sent.
@@ -1614,6 +1628,11 @@ function QueueMail:OnSendSuccess()
     for itemID, left in pairs(pending.marks or {}) do ns.QueueActions:CutMark(itemID, left) end
     if not pending.to then return end
 
+    for _, item in ipairs(pending.items) do
+        if ns.QueueActions and ns.QueueActions.MadeWent then
+            ns.QueueActions:MadeWent(item.itemID, pending.to, item.count)
+        end
+    end
     self:NoteSent(pending.to, pending.items)
     if ns.QueueMailPanel and ns.QueueMailPanel.OnSent then ns.QueueMailPanel:OnSent(pending.to) end
     if ns.Queue then
