@@ -175,18 +175,17 @@ craftButton.hooks.OnHide(craftButton) -- must not error in combat
 inCombat = false
 
 -- The fight ends: the wish made in it is set at once, and the tab redraws
--- over frames, not all in one (2026-12-30).
+-- once (2026-12-30).
 Opener:Arm(craftButton, Opener:ProfessionFor(2), 2)
 events.PLAYER_REGEN_DISABLED()
 inCombat = true
 Opener:Arm(craftButton, Opener:ProfessionFor(1), 1)
 inCombat = false
-local atOnce, spread = 0, 0
-ns.UI = { RefreshActiveTab = function() atOnce = atOnce + 1 end,
-  RefreshActiveTabOverFrames = function() spread = spread + 1 end }
+local atOnce = 0
+ns.UI = { RefreshActiveTab = function() atOnce = atOnce + 1 end }
 events.PLAYER_REGEN_ENABLED()
 check(overlay.shown and overlay.attrs.spell == "Tailoring", "set as the fight ends, to what was wanted in it")
-check(atOnce == 0 and spread == 1, "one redraw, over frames")
+check(atOnce == 1, "one redraw")
 ns.UI = nil
 
 check(Opener:Disarm(), "disarm out of combat")
